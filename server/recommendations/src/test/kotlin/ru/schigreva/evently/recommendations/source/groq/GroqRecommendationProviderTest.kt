@@ -1,7 +1,7 @@
 package ru.schigreva.evently.recommendations.source.groq
 
 import ru.schigreva.evently.events.domain.EventCategory
-import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
+import tools.jackson.module.kotlin.jacksonObjectMapper
 import com.sun.net.httpserver.HttpServer
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.*

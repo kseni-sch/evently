@@ -1,9 +1,9 @@
 import org.jetbrains.kotlin.gradle.dsl.KotlinJvmProjectExtension
 
 plugins {
-    kotlin("jvm") version "2.2.21" apply false
-    kotlin("plugin.spring") version "2.2.21" apply false
-    id("org.springframework.boot") version "3.5.7" apply false
+    alias(libs.plugins.kotlin.jvm) apply false
+    alias(libs.plugins.kotlin.spring) apply false
+    alias(libs.plugins.spring.boot) apply false
 }
 
 allprojects {
@@ -15,18 +15,20 @@ allprojects {
     }
 }
 
+val libraries = libs
+
 subprojects {
     apply(plugin = "org.jetbrains.kotlin.jvm")
     apply(plugin = "org.jetbrains.kotlin.plugin.spring")
 
     extensions.configure<KotlinJvmProjectExtension> {
-        jvmToolchain(21)
+        jvmToolchain(libraries.versions.java.get().toInt())
     }
 
     dependencies {
-        "implementation"(platform("org.springframework.boot:spring-boot-dependencies:3.5.7"))
-        "testImplementation"("org.springframework.boot:spring-boot-starter-test")
-        "testRuntimeOnly"("org.junit.platform:junit-platform-launcher")
+        "implementation"(platform(libraries.spring.boot.bom))
+        "testImplementation"(libraries.spring.boot.test)
+        "testRuntimeOnly"(libraries.junit.launcher)
     }
 
     tasks.withType<Test> {

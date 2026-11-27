@@ -1,8 +1,7 @@
 package ru.schigreva.evently.collector.source.groq
 
-import com.fasterxml.jackson.databind.ObjectMapper
-import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule
-import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
+import tools.jackson.databind.ObjectMapper
+import tools.jackson.module.kotlin.jacksonObjectMapper
 import com.sun.net.httpserver.HttpServer
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -23,7 +22,7 @@ import java.time.LocalTime
 import java.time.OffsetDateTime
 
 class GroqEventParserTest {
-    private val mapper: ObjectMapper = jacksonObjectMapper().registerModule(JavaTimeModule())
+    private val mapper: ObjectMapper = jacksonObjectMapper()
     private lateinit var server: HttpServer
     private lateinit var parser: GroqEventParser
     private var status = 200

@@ -45,6 +45,6 @@ class FavoriteController(
 
     private fun userId(jwt: Jwt): UUID {
         val name = jwt.getClaimAsString("name") ?: jwt.getClaimAsString("preferred_username") ?: "Пользователь"
-        return userService.getProfile(jwt.subject, name).id
+        return userService.getProfile(requireNotNull(jwt.subject) { "В токене отсутствует идентификатор пользователя" }, name).id
     }
 }

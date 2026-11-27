@@ -1,7 +1,7 @@
 dependencies {
     implementation(project(":users"))
     implementation(project(":events"))
-    implementation("org.springframework:spring-context")
-    implementation("org.slf4j:slf4j-api")
-    implementation("com.fasterxml.jackson.module:jackson-module-kotlin")
+    implementation(libs.spring.context)
+    implementation(libs.slf4j)
+    implementation(libs.jackson.kotlin)
 }

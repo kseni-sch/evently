@@ -1,9 +1,9 @@
-FROM gradle:8.14.3-jdk21 AS build
+FROM gradle:9.9.2-jdk25 AS build
 WORKDIR /workspace
 COPY . .
 RUN gradle --no-daemon :app:bootJar
 
-FROM eclipse-temurin:21-jre-alpine
+FROM eclipse-temurin:25-jre-alpine
 WORKDIR /app
 COPY --from=build /workspace/app/build/libs/evently.jar app.jar
 USER nobody

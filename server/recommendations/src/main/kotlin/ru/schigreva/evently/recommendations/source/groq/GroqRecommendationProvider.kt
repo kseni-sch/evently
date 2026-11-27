@@ -1,7 +1,7 @@
 package ru.schigreva.evently.recommendations.source.groq
 
-import com.fasterxml.jackson.core.JsonProcessingException
-import com.fasterxml.jackson.databind.ObjectMapper
+import tools.jackson.core.JacksonException
+import tools.jackson.databind.ObjectMapper
 import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.stereotype.Component
@@ -29,7 +29,7 @@ class GroqRecommendationProvider(
     private val logger = LoggerFactory.getLogger(GroqRecommendationProvider::class.java)
     private val client = HttpClient.newBuilder().connectTimeout(Duration.ofMillis(timeoutMs)).build()
     private val prompt = requireNotNull(javaClass.getResource("/groq/recommendation-prompt.txt")).readText()
-    private val schema = mapper.readTree(javaClass.getResource("/groq/recommendation-schema.json"))
+    private val schema = mapper.readTree(javaClass.getResource("/groq/recommendation-schema.json")!!.readText())
 
     override fun select(interests: String, events: List<Event>): List<EventMatch> {
         if (apiKey.isBlank()) {
@@ -89,7 +89,7 @@ class GroqRecommendationProvider(
                 throw RecommendationsUnavailableException("Модель выбрала событие вне переданного списка")
             }
             return parsed.recommendations
-        } catch (exception: JsonProcessingException) {
+        } catch (exception: JacksonException) {
             throw RecommendationsUnavailableException("Сервис рекомендаций вернул некорректные данные")
         }
     }

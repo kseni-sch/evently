@@ -22,7 +22,7 @@ class RecommendationController(
         @RequestParam(defaultValue = "10") limit: Int
     ): List<Recommendation> {
         val name = jwt.getClaimAsString("name") ?: jwt.getClaimAsString("preferred_username") ?: "Пользователь"
-        val user = userService.getProfile(jwt.subject, name)
+        val user = userService.getProfile(requireNotNull(jwt.subject) { "В токене отсутствует идентификатор пользователя" }, name)
         return recommendationService.recommend(user, limit)
     }
 }

@@ -1,5 +1,5 @@
 plugins {
-    id("org.springframework.boot")
+    alias(libs.plugins.spring.boot)
 }
 
 dependencies {
@@ -9,19 +9,20 @@ dependencies {
     implementation(project(":favorites"))
     implementation(project(":recommendations"))
 
-    implementation("org.springframework.boot:spring-boot-starter-web")
-    implementation("org.springdoc:springdoc-openapi-starter-webmvc-ui:2.8.9")
-    implementation("org.springframework.boot:spring-boot-starter-oauth2-resource-server")
-    implementation("org.springframework.boot:spring-boot-starter-jdbc")
-    implementation("org.springframework.boot:spring-boot-starter-actuator")
-    implementation("org.springframework.boot:spring-boot-starter-validation")
-    implementation("org.jetbrains.kotlin:kotlin-reflect")
-    implementation("com.fasterxml.jackson.module:jackson-module-kotlin")
-    implementation("org.liquibase:liquibase-core")
-    runtimeOnly("org.postgresql:postgresql")
-    testImplementation("org.springframework.security:spring-security-test")
-    testImplementation("org.testcontainers:junit-jupiter")
-    testImplementation("org.testcontainers:postgresql")
+    implementation(libs.spring.boot.webmvc)
+    implementation(libs.springdoc)
+    implementation(libs.spring.boot.oauth2.resource.server)
+    implementation(libs.spring.boot.jdbc)
+    implementation(libs.spring.boot.actuator)
+    implementation(libs.spring.boot.validation)
+    implementation(libs.kotlin.reflect)
+    implementation(libs.jackson.kotlin)
+    implementation(libs.spring.boot.liquibase)
+    runtimeOnly(libs.postgresql)
+    testImplementation(libs.spring.boot.webmvc.test)
+    testImplementation(libs.spring.boot.security.test)
+    testImplementation(libs.testcontainers.junit)
+    testImplementation(libs.testcontainers.postgresql)
 }
 
 tasks.bootJar {

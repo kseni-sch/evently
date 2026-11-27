@@ -15,7 +15,7 @@ import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.http.MediaType
 import org.springframework.test.context.bean.override.mockito.MockitoBean
@@ -30,7 +30,7 @@ import org.springframework.test.context.DynamicPropertySource
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete
-import com.fasterxml.jackson.databind.ObjectMapper
+import tools.jackson.databind.ObjectMapper
 import ru.schigreva.evently.events.domain.Event
 import ru.schigreva.evently.events.domain.EventDraft
 import ru.schigreva.evently.events.service.EventService
@@ -40,7 +40,7 @@ import java.time.LocalDate
 import java.util.UUID
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.*
-import org.testcontainers.containers.PostgreSQLContainer
+import org.testcontainers.postgresql.PostgreSQLContainer
 import org.testcontainers.junit.jupiter.Container
 import org.testcontainers.junit.jupiter.Testcontainers
 import ru.schigreva.evently.users.service.UserService
@@ -87,7 +87,7 @@ class UserApiTest {
 
         @Container
         @JvmStatic
-        val postgres = PostgreSQLContainer<Nothing>("postgres:18-alpine")
+        val postgres = PostgreSQLContainer("postgres:18-alpine")
 
         @DynamicPropertySource
         @JvmStatic

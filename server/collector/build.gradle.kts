@@ -1,11 +1,10 @@
 dependencies {
     implementation(project(":events"))
-    implementation("org.springframework:spring-context")
-    implementation("org.springframework:spring-jdbc")
-    implementation("org.slf4j:slf4j-api")
-    implementation("org.jsoup:jsoup:1.23.2")
-    implementation("com.fasterxml.jackson.module:jackson-module-kotlin")
-    implementation("com.fasterxml.jackson.datatype:jackson-datatype-jsr310")
+    implementation(libs.spring.context)
+    implementation(libs.spring.jdbc)
+    implementation(libs.slf4j)
+    implementation(libs.jsoup)
+    implementation(libs.jackson.kotlin)
 }
 
 tasks.test {

@@ -18,11 +18,11 @@ class UserController(private val userService: UserService) {
     @GetMapping
     fun getProfile(@AuthenticationPrincipal jwt: Jwt): User {
         val name = jwt.getClaimAsString("name") ?: jwt.getClaimAsString("preferred_username") ?: "Пользователь"
-        return userService.getProfile(jwt.subject, name)
+        return userService.getProfile(requireNotNull(jwt.subject) { "В токене отсутствует идентификатор пользователя" }, name)
     }
 
     @PutMapping
     fun updateProfile(@AuthenticationPrincipal jwt: Jwt, @Valid @RequestBody request: UpdateProfileRequest): User {
-        return userService.updateProfile(jwt.subject, request.name, request.interests)
+        return userService.updateProfile(requireNotNull(jwt.subject) { "В токене отсутствует идентификатор пользователя" }, request.name, request.interests)
     }
 }

@@ -1,7 +1,7 @@
 package ru.schigreva.evently.collector.source.groq
 
-import com.fasterxml.jackson.core.JsonProcessingException
-import com.fasterxml.jackson.databind.ObjectMapper
+import tools.jackson.core.JacksonException
+import tools.jackson.databind.ObjectMapper
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.stereotype.Component
 import ru.schigreva.evently.collector.domain.SourcePost
@@ -33,7 +33,7 @@ class GroqEventParser(
         .connectTimeout(Duration.ofMillis(timeoutMs))
         .build()
     private val prompt = javaClass.getResource("/groq/event-parser-prompt.txt")!!.readText()
-    private val schema = objectMapper.readTree(javaClass.getResource("/groq/event-parser-schema.json"))
+    private val schema = objectMapper.readTree(javaClass.getResource("/groq/event-parser-schema.json")!!.readText())
 
     override fun parse(post: SourcePost): List<EventDraft> {
         if (apiKey.isBlank()) {
@@ -80,7 +80,7 @@ class GroqEventParser(
                 ))
             }
             return events
-        } catch (exception: JsonProcessingException) {
+        } catch (exception: JacksonException) {
             throw EventParsingException("Groq вернул некорректные данные события")
         } catch (exception: IllegalArgumentException) {
             throw EventParsingException("Groq вернул некорректные поля события")
