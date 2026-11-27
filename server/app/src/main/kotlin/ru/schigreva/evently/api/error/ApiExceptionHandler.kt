@@ -14,32 +14,32 @@ import ru.schigreva.evently.events.exception.EventNotFoundException
 class ApiExceptionHandler {
     @ExceptionHandler(RecommendationsUnavailableException::class)
     fun handleUnavailable(exception: RecommendationsUnavailableException): ResponseEntity<ApiError> {
-        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(ApiError(exception.message!!))
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(ApiError.ServiceUnavailable(exception.message!!))
     }
 
     @ExceptionHandler(MethodArgumentNotValidException::class)
     fun handleValidation(exception: MethodArgumentNotValidException): ResponseEntity<ApiError> {
         val message = exception.bindingResult.fieldErrors.firstOrNull()?.defaultMessage ?: "Некорректные данные"
-        return ResponseEntity.badRequest().body(ApiError(message))
+        return ResponseEntity.badRequest().body(ApiError.Validation(message))
     }
 
     @ExceptionHandler(HttpMessageNotReadableException::class)
     fun handleInvalidBody(): ResponseEntity<ApiError> {
-        return ResponseEntity.badRequest().body(ApiError("Некорректное тело запроса"))
+        return ResponseEntity.badRequest().body(ApiError.Validation("Некорректное тело запроса"))
     }
 
     @ExceptionHandler(EventNotFoundException::class)
     fun handleNotFound(exception: EventNotFoundException): ResponseEntity<ApiError> {
-        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(ApiError(exception.message!!))
+        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(ApiError.NotFound(exception.message!!))
     }
 
     @ExceptionHandler(MethodArgumentTypeMismatchException::class)
     fun handleInvalidType(exception: MethodArgumentTypeMismatchException): ResponseEntity<ApiError> {
-        return ResponseEntity.badRequest().body(ApiError("Некорректный параметр: ${exception.name}"))
+        return ResponseEntity.badRequest().body(ApiError.Validation("Некорректный параметр: ${exception.name}"))
     }
 
     @ExceptionHandler(IllegalArgumentException::class)
     fun handleInvalidArgument(exception: IllegalArgumentException): ResponseEntity<ApiError> {
-        return ResponseEntity.badRequest().body(ApiError(exception.message ?: "Некорректные параметры запроса"))
+        return ResponseEntity.badRequest().body(ApiError.Validation(exception.message ?: "Некорректные параметры запроса"))
     }
 }

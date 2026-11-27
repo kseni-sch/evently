@@ -21,7 +21,7 @@ class SecurityConfig {
             response.setHeader("WWW-Authenticate", "Bearer")
             response.contentType = MediaType.APPLICATION_JSON_VALUE
             response.characterEncoding = "UTF-8"
-            mapper.writeValue(response.writer, ApiError("Необходимо войти в аккаунт"))
+            mapper.writeValue(response.writer, ApiError.Unauthorized("Необходимо войти в аккаунт"))
         }
     }
 
