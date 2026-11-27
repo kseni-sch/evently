@@ -10,19 +10,18 @@ import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RestController
 import ru.schigreva.evently.api.models.UpdateProfileRequest
 import ru.schigreva.evently.users.domain.User
-import ru.schigreva.evently.users.service.UserService
+import ru.schigreva.evently.service.CurrentUserService
 
 @RestController
 @RequestMapping("/api/users/me")
-class UserController(private val userService: UserService) {
+class UserController(private val currentUserService: CurrentUserService) {
     @GetMapping
     fun getProfile(@AuthenticationPrincipal jwt: Jwt): User {
-        val name = jwt.getClaimAsString("name") ?: jwt.getClaimAsString("preferred_username") ?: "Пользователь"
-        return userService.getProfile(requireNotNull(jwt.subject) { "В токене отсутствует идентификатор пользователя" }, name)
+        return currentUserService.getProfile(jwt)
     }
 
     @PutMapping
     fun updateProfile(@AuthenticationPrincipal jwt: Jwt, @Valid @RequestBody request: UpdateProfileRequest): User {
-        return userService.updateProfile(requireNotNull(jwt.subject) { "В токене отсутствует идентификатор пользователя" }, request.name, request.interests)
+        return currentUserService.updateProfile(jwt, request.name, request.interests)
     }
 }

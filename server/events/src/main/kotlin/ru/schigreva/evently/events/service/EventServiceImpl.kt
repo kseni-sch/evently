@@ -2,6 +2,7 @@ package ru.schigreva.evently.events.service
 
 import org.springframework.stereotype.Service
 import ru.schigreva.evently.events.domain.Event
+import ru.schigreva.evently.events.domain.EventCategory
 import ru.schigreva.evently.events.domain.EventDraft
 import ru.schigreva.evently.events.domain.EventFilter
 import ru.schigreva.evently.events.domain.EventPage
@@ -37,6 +38,10 @@ class EventServiceImpl(
             filter
         }
         return eventRepository.findAll(actualFilter, page, size)
+    }
+
+    override fun getCategories(): List<EventCategory> {
+        return EventCategory.entries.toList()
     }
 
     override fun saveFromSource(sourceUrl: String, events: List<EventDraft>): List<Event> {

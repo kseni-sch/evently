@@ -13,14 +13,14 @@ import org.springframework.web.bind.annotation.ResponseStatus
 import org.springframework.web.bind.annotation.RestController
 import ru.schigreva.evently.events.domain.EventPage
 import ru.schigreva.evently.favorites.service.FavoriteService
-import ru.schigreva.evently.users.service.UserService
+import ru.schigreva.evently.service.CurrentUserService
 import java.util.UUID
 
 @RestController
 @RequestMapping("/api/favorites")
 class FavoriteController(
     private val favoriteService: FavoriteService,
-    private val userService: UserService
+    private val currentUserService: CurrentUserService
 ) {
     @GetMapping
     fun getFavorites(
@@ -28,23 +28,18 @@ class FavoriteController(
         @RequestParam(defaultValue = "0") page: Int,
         @RequestParam(defaultValue = "20") size: Int
     ): EventPage {
-        return favoriteService.findAll(userId(jwt), page, size)
+        return favoriteService.findAll(currentUserService.getProfile(jwt).id, page, size)
     }
 
     @PutMapping("/{eventId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     fun addFavorite(@AuthenticationPrincipal jwt: Jwt, @PathVariable eventId: UUID) {
-        favoriteService.add(userId(jwt), eventId)
+        favoriteService.add(currentUserService.getProfile(jwt).id, eventId)
     }
 
     @DeleteMapping("/{eventId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     fun removeFavorite(@AuthenticationPrincipal jwt: Jwt, @PathVariable eventId: UUID) {
-        favoriteService.remove(userId(jwt), eventId)
-    }
-
-    private fun userId(jwt: Jwt): UUID {
-        val name = jwt.getClaimAsString("name") ?: jwt.getClaimAsString("preferred_username") ?: "Пользователь"
-        return userService.getProfile(requireNotNull(jwt.subject) { "В токене отсутствует идентификатор пользователя" }, name).id
+        favoriteService.remove(currentUserService.getProfile(jwt).id, eventId)
     }
 }

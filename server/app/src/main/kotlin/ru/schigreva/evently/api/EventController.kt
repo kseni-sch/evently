@@ -9,7 +9,6 @@ import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
 import ru.schigreva.evently.events.domain.Event
 import ru.schigreva.evently.events.domain.EventFilter
-import ru.schigreva.evently.events.domain.EventCategory
 import ru.schigreva.evently.events.domain.EventPage
 import ru.schigreva.evently.events.service.EventService
 import java.math.BigDecimal
@@ -29,19 +28,12 @@ class EventController(private val eventService: EventService) {
         @RequestParam(defaultValue = "0") page: Int,
         @RequestParam(defaultValue = "20") size: Int
     ): EventPage {
-        return eventService.findAll(EventFilter(dateFrom, dateTo, maxPrice, parseCategory(category)), page, size)
+        val filter = EventFilter.from(dateFrom, dateTo, maxPrice, category)
+        return eventService.findAll(filter, page, size)
     }
 
     @GetMapping("/{id}")
     fun getEvent(@PathVariable id: UUID): Event {
         return eventService.getById(id)
     }
-    private fun parseCategory(value: String?): EventCategory? {
-        if (value == null) {
-            return null
-        }
-        return EventCategory.entries.firstOrNull { it.name.equals(value.trim(), ignoreCase = true) }
-            ?: throw IllegalArgumentException("Неизвестная категория. Список категорий доступен в /api/categories")
-    }
-
 }

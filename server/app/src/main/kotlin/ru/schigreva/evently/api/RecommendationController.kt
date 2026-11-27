@@ -8,21 +8,19 @@ import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
 import ru.schigreva.evently.recommendations.domain.Recommendation
 import ru.schigreva.evently.recommendations.service.RecommendationService
-import ru.schigreva.evently.users.service.UserService
+import ru.schigreva.evently.service.CurrentUserService
 
 @RestController
 @RequestMapping("/api/recommendations")
 class RecommendationController(
     private val recommendationService: RecommendationService,
-    private val userService: UserService
+    private val currentUserService: CurrentUserService
 ) {
     @GetMapping
     fun getRecommendations(
         @AuthenticationPrincipal jwt: Jwt,
         @RequestParam(defaultValue = "10") limit: Int
     ): List<Recommendation> {
-        val name = jwt.getClaimAsString("name") ?: jwt.getClaimAsString("preferred_username") ?: "Пользователь"
-        val user = userService.getProfile(requireNotNull(jwt.subject) { "В токене отсутствует идентификатор пользователя" }, name)
-        return recommendationService.recommend(user, limit)
+        return recommendationService.recommend(currentUserService.getProfile(jwt), limit)
     }
 }

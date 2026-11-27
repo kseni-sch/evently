@@ -15,4 +15,18 @@ data class EventFilter(
         }
         require(maxPrice == null || maxPrice >= BigDecimal.ZERO) { "Максимальная стоимость не может быть отрицательной" }
     }
+
+    companion object {
+        fun from(dateFrom: LocalDate?, dateTo: LocalDate?, maxPrice: BigDecimal?, category: String?): EventFilter {
+            return EventFilter(dateFrom, dateTo, maxPrice, parseCategory(category))
+        }
+
+        private fun parseCategory(value: String?): EventCategory? {
+            if (value == null) {
+                return null
+            }
+            return EventCategory.entries.firstOrNull { it.name.equals(value.trim(), ignoreCase = true) }
+                ?: throw IllegalArgumentException("Неизвестная категория. Список категорий доступен в /api/categories")
+        }
+    }
 }
