@@ -1,7 +1,5 @@
 package ru.schigreva.evently.collector.source.groq
 
-import tools.jackson.databind.ObjectMapper
-import tools.jackson.module.kotlin.jacksonObjectMapper
 import com.sun.net.httpserver.HttpServer
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -14,8 +12,10 @@ import org.junit.jupiter.api.Test
 import ru.schigreva.evently.collector.domain.SourcePost
 import ru.schigreva.evently.collector.exception.EventParserUnavailableException
 import ru.schigreva.evently.collector.exception.EventParsingException
-import java.math.BigDecimal
 import ru.schigreva.evently.events.domain.EventCategory
+import tools.jackson.databind.ObjectMapper
+import tools.jackson.module.kotlin.jacksonObjectMapper
+import java.math.BigDecimal
 import java.net.InetSocketAddress
 import java.time.LocalDate
 import java.time.LocalTime
@@ -31,10 +31,13 @@ class GroqEventParserTest {
     private var requestCount = 0
     private var responseBody = ""
     private var requestBody = ""
-    private val post = SourcePost(
-        "channel/10", "Анонс события", "https://t.me/channel/10",
-        OffsetDateTime.parse("2026-10-21T11:10:00Z")
-    )
+    private val post =
+        SourcePost(
+            "channel/10",
+            "Анонс события",
+            "https://t.me/channel/10",
+            OffsetDateTime.parse("2026-10-21T11:10:00Z"),
+        )
 
     @BeforeEach
     fun startServer() {
@@ -52,10 +55,15 @@ class GroqEventParserTest {
             exchange.responseBody.use { it.write(body) }
         }
         server.start()
-        parser = GroqEventParser(
-            mapper, "http://127.0.0.1:${server.address.port}/completions",
-            "test-key", "test-model", 3000, 0
-        )
+        parser =
+            GroqEventParser(
+                mapper,
+                "http://127.0.0.1:${server.address.port}/completions",
+                "test-key",
+                "test-model",
+                3000,
+                0,
+            )
     }
 
     @AfterEach
@@ -92,10 +100,23 @@ class GroqEventParserTest {
         assertTrue(parser.parse(post).isEmpty())
 
         val request = mapper.readTree(requestBody)
-        val input = mapper.readTree(request.path("messages").path(1).path("content").asText())
+        val input =
+            mapper.readTree(
+                request
+                    .path("messages")
+                    .path(1)
+                    .path("content")
+                    .asText(),
+            )
         assertTrue(input.path("publishedAt").asText().startsWith("2026-10-21T14:10"))
         assertEquals(post.text, input.path("text").asText())
-        assertTrue(request.path("response_format").path("json_schema").path("strict").asBoolean())
+        assertTrue(
+            request
+                .path("response_format")
+                .path("json_schema")
+                .path("strict")
+                .asBoolean(),
+        )
         assertFalse(requestBody.contains("test-key"))
     }
 
@@ -168,9 +189,12 @@ class GroqEventParserTest {
 
     @Test
     fun rejectsTruncatedResponse() {
-        responseBody = mapper.writeValueAsString(mapOf(
-            "choices" to listOf(mapOf("finish_reason" to "length"))
-        ))
+        responseBody =
+            mapper.writeValueAsString(
+                mapOf(
+                    "choices" to listOf(mapOf("finish_reason" to "length")),
+                ),
+            )
 
         assertThrows(EventParsingException::class.java) { parser.parse(post) }
     }
@@ -216,16 +240,22 @@ class GroqEventParserTest {
 
     private fun setResponse(events: List<Map<String, Any?>>) {
         val content = mapper.writeValueAsString(mapOf("events" to events))
-        responseBody = mapper.writeValueAsString(mapOf(
-            "choices" to listOf(mapOf(
-                "finish_reason" to "stop",
-                "message" to mapOf("content" to content)
-            ))
-        ))
+        responseBody =
+            mapper.writeValueAsString(
+                mapOf(
+                    "choices" to
+                        listOf(
+                            mapOf(
+                                "finish_reason" to "stop",
+                                "message" to mapOf("content" to content),
+                            ),
+                        ),
+                ),
+            )
     }
 
-    private fun event(): Map<String, Any?> {
-        return mapOf(
+    private fun event(): Map<String, Any?> =
+        mapOf(
             "title" to "Фестиваль",
             "description" to "Лекции и мастер-классы",
             "startDate" to "2026-10-24",
@@ -235,7 +265,6 @@ class GroqEventParserTest {
             "location" to "Площадка, улица, 1",
             "minPrice" to 0,
             "priceDescription" to "Бесплатно",
-            "category" to "FESTIVAL_FAIR"
+            "category" to "FESTIVAL_FAIR",
         )
-    }
 }

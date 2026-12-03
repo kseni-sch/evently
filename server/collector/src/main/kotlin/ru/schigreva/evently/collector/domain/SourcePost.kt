@@ -6,5 +6,5 @@ data class SourcePost(
     val externalId: String,
     val text: String,
     val sourceUrl: String,
-    val publishedAt: OffsetDateTime
+    val publishedAt: OffsetDateTime,
 )

@@ -4,6 +4,7 @@ plugins {
     alias(libs.plugins.kotlin.jvm) apply false
     alias(libs.plugins.kotlin.spring) apply false
     alias(libs.plugins.spring.boot) apply false
+    alias(libs.plugins.ktlint)
 }
 
 allprojects {
@@ -19,10 +20,15 @@ val libraries = libs
 
 subprojects {
     apply(plugin = "org.jetbrains.kotlin.jvm")
+    apply(plugin = "org.jlleitschuh.gradle.ktlint")
     apply(plugin = "org.jetbrains.kotlin.plugin.spring")
 
     extensions.configure<KotlinJvmProjectExtension> {
-        jvmToolchain(libraries.versions.java.get().toInt())
+        jvmToolchain(
+            libraries.versions.java
+                .get()
+                .toInt(),
+        )
     }
 
     dependencies {

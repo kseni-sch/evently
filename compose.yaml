@@ -1,19 +1,40 @@
+name: evently-lab2
+
 services:
   db:
     image: postgres:18-alpine
     environment:
-      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_DB: ${POSTGRES_DB:-evently}
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
-    ports:
-      - "5432:5432"
     volumes:
-      - postgres18_data:/var/lib/postgresql
+      - postgres_data:/var/lib/postgresql
+      - ./postgres/01-create-service-databases.sh:/docker-entrypoint-initdb.d/01-create-service-databases.sh:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $$POSTGRES_USER -d $$POSTGRES_DB"]
       interval: 5s
       timeout: 3s
       retries: 10
+
+  kafka:
+    image: apache/kafka:4.2.0
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+    volumes:
+      - kafka_data:/var/lib/kafka/data
+    healthcheck:
+      test: ["CMD", "/opt/kafka/bin/kafka-topics.sh", "--bootstrap-server", "localhost:9092", "--list"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
 
   keycloak:
     image: quay.io/keycloak/keycloak:26.8.2
@@ -28,23 +49,65 @@ services:
       - keycloak_data:/opt/keycloak/data
       - ./keycloak:/opt/keycloak/data/import:ro
 
-  app:
-    build: ./server
+  events:
+    build:
+      context: ./server
+      dockerfile: events/Dockerfile
     environment:
-      DB_URL: jdbc:postgresql://db:5432/${POSTGRES_DB}
+      DB_URL: jdbc:postgresql://db:5432/evently_events
       DB_USERNAME: ${POSTGRES_USER}
       DB_PASSWORD: ${POSTGRES_PASSWORD}
-      GROQ_API_KEY: ${GROQ_API_KEY}
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+    stop_grace_period: 65s
+    depends_on:
+      db:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+
+  collector:
+    build:
+      context: ./server
+      dockerfile: collector/Dockerfile
+    environment:
+      DB_URL: jdbc:postgresql://db:5432/evently_collector
+      DB_USERNAME: ${POSTGRES_USER}
+      DB_PASSWORD: ${POSTGRES_PASSWORD}
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      COLLECTION_ENABLED: ${COLLECTION_ENABLED:-true}
+      COLLECTION_PARALLELISM: ${COLLECTION_PARALLELISM:-2}
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+    stop_grace_period: 40s
+    depends_on:
+      db:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+
+  app:
+    build:
+      context: ./server
+      dockerfile: app/Dockerfile
+    environment:
+      DB_URL: jdbc:postgresql://db:5432/${POSTGRES_DB:-evently}
+      DB_USERNAME: ${POSTGRES_USER}
+      DB_PASSWORD: ${POSTGRES_PASSWORD}
+      CATALOG_TARGET: dns:///events:9090
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
       KEYCLOAK_ISSUER_URI: http://localhost:8081/realms/evently
       KEYCLOAK_JWK_SET_URI: http://keycloak:8080/realms/evently/protocol/openid-connect/certs
     ports:
       - "8080:8080"
+    stop_grace_period: 40s
     depends_on:
       db:
         condition: service_healthy
       keycloak:
         condition: service_started
+      events:
+        condition: service_started
 
 volumes:
-  postgres18_data:
+  postgres_data:
+  kafka_data:
   keycloak_data:

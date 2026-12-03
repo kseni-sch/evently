@@ -8,7 +8,17 @@ import java.util.UUID
 
 interface EventRepository {
     fun findById(id: UUID): Event?
+
     fun findByIds(ids: List<UUID>): List<Event>
-    fun findAll(filter: EventFilter, page: Int, size: Int): EventPage
-    fun saveFromSource(sourceUrl: String, events: List<EventDraft>): List<Event>
+
+    fun findAll(
+        filter: EventFilter,
+        page: Int,
+        size: Int,
+    ): EventPage
+
+    fun saveFromSource(
+        sourceUrl: String,
+        events: List<EventDraft>,
+    ): List<Event>
 }

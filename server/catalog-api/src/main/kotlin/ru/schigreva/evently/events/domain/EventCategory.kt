@@ -1,6 +1,8 @@
 package ru.schigreva.evently.events.domain
 
-enum class EventCategory(val title: String) {
+enum class EventCategory(
+    val title: String,
+) {
     CONCERT("Концерты"),
     EXHIBITION("Выставки"),
     THEATER("Театр"),
@@ -11,5 +13,5 @@ enum class EventCategory(val title: String) {
     FESTIVAL_FAIR("Фестивали и ярмарки"),
     SPORT("Спорт"),
     PROMOTION("Акции"),
-    OTHER("Другое")
+    OTHER("Другое"),
 }

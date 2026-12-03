@@ -1,20 +1,25 @@
 package ru.schigreva.evently.collector.service
 
-import ru.schigreva.evently.events.domain.EventCategory
-import org.junit.jupiter.api.Assertions.*
-import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNotEquals
+import org.junit.jupiter.api.Assertions.assertThrows
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
-import org.mockito.Mockito.*
+import org.mockito.Mockito.doThrow
+import org.mockito.Mockito.mock
+import org.mockito.Mockito.never
+import org.mockito.Mockito.times
+import org.mockito.Mockito.verify
+import org.mockito.Mockito.`when`
 import ru.schigreva.evently.collector.domain.SourcePost
 import ru.schigreva.evently.collector.exception.EventParserUnavailableException
 import ru.schigreva.evently.collector.exception.EventParsingException
 import ru.schigreva.evently.collector.exception.SourceUnavailableException
 import ru.schigreva.evently.collector.repository.ProcessedPostRepository
-import ru.schigreva.evently.events.domain.Event
+import ru.schigreva.evently.events.domain.EventCategory
 import ru.schigreva.evently.events.domain.EventDraft
-import ru.schigreva.evently.events.service.EventService
 import java.time.OffsetDateTime
-import java.util.UUID
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -22,27 +27,21 @@ import java.util.concurrent.TimeUnit
 class EventCollectionServiceTest {
     private val source = mock(PostSource::class.java)
     private val parser = mock(EventParser::class.java)
-    private val eventService = mock(EventService::class.java)
+    private val publisher = mock(CollectedPostPublisher::class.java)
     private val hashes = mutableMapOf<String, String>()
-    private val repository = object : ProcessedPostRepository {
-        override fun findHash(sourceUrl: String): String? = hashes[sourceUrl]
-        override fun save(post: SourcePost, contentHash: String) {
-            hashes[post.sourceUrl] = contentHash
-        }
-    }
-    private val importer = PostImportService(eventService, repository)
-    private val service = EventCollectionService(source, parser, repository, importer)
+    private val repository =
+        object : ProcessedPostRepository {
+            override fun findHash(sourceUrl: String): String? = hashes[sourceUrl]
 
-    @BeforeEach
-    fun setUp() {
-        `when`(eventService.saveFromSource(anyString(), anyList())).thenAnswer { invocation ->
-            invocation.getArgument<List<EventDraft>>(1).map {
-                Event(UUID.randomUUID(), it.title, it.description, it.startDate, it.endDate,
-                    it.startTime, it.endTime, it.location, it.minPrice, it.priceDescription,
-                    it.category, it.sourceUrl)
+            override fun save(
+                post: SourcePost,
+                contentHash: String,
+            ) {
+                hashes[post.sourceUrl] = contentHash
             }
         }
-    }
+    private val importer = PostImportService(publisher, repository)
+    private val service = EventCollectionService(source, parser, repository, importer, parallelism = 1)
 
     @Test
     fun keepsMultipleEventsAndMarksPostWithoutEvents() {
@@ -54,7 +53,7 @@ class EventCollectionServiceTest {
 
         assertEquals(listOf("Концерт", "Выставка"), events.map { it.title })
         assertEquals(2, hashes.size)
-        verify(eventService).saveFromSource(post("2").sourceUrl, emptyList())
+        verify(publisher).publish(post("2").sourceUrl, emptyList())
     }
 
     @Test
@@ -75,7 +74,7 @@ class EventCollectionServiceTest {
         `when`(source.getPosts(1)).thenReturn(listOf(post("1")))
         `when`(parser.parse(post("1"))).thenReturn(emptyList())
         service.collect(1, 1)
-        val restarted = EventCollectionService(source, parser, repository, importer)
+        val restarted = EventCollectionService(source, parser, repository, importer, parallelism = 1)
 
         restarted.collect(1, 1)
 
@@ -152,7 +151,7 @@ class EventCollectionServiceTest {
         }
         val executor = Executors.newSingleThreadExecutor()
         try {
-            val first = executor.submit<List<Event>> { service.collect(1, 1) }
+            val first = executor.submit<List<EventDraft>> { service.collect(1, 1) }
             assertTrue(entered.await(10, TimeUnit.SECONDS))
             assertTrue(service.collect(1, 1).isEmpty())
             release.countDown()
@@ -167,7 +166,8 @@ class EventCollectionServiceTest {
     @Test
     fun invalidPostDoesNotBlockOtherPostsAndIsRetriedLater() {
         `when`(source.getPosts(2)).thenReturn(listOf(post("1"), post("2")))
-        `when`(parser.parse(post("1"))).thenThrow(EventParsingException("Некорректная дата"))
+        `when`(parser.parse(post("1")))
+            .thenThrow(EventParsingException("Некорректная дата"))
             .thenReturn(emptyList())
         `when`(parser.parse(post("2"))).thenReturn(emptyList())
 
@@ -196,8 +196,6 @@ class EventCollectionServiceTest {
         `when`(source.getPosts(2)).thenReturn(listOf(post("1"), post("2")))
         `when`(parser.parse(post("1"))).thenReturn(listOf(event("Концерт"), event("Концерт")))
         `when`(parser.parse(post("2"))).thenReturn(emptyList())
-        `when`(eventService.saveFromSource(post("1").sourceUrl, listOf(event("Концерт"), event("Концерт"))))
-            .thenThrow(IllegalArgumentException("Повторяющиеся названия"))
 
         service.collect(2, 2)
 
@@ -205,11 +203,26 @@ class EventCollectionServiceTest {
         assertTrue(hashes.containsKey(post("2").sourceUrl))
     }
 
-    private fun post(id: String): SourcePost {
-        return SourcePost(id, "Текст", "https://t.me/channel/$id", OffsetDateTime.parse("2026-10-21T12:00:00Z"))
+    @Test
+    fun marksPostOnlyAfterBrokerAcknowledgement() {
+        val post = post("1")
+        `when`(source.getPosts(1)).thenReturn(listOf(post))
+        `when`(parser.parse(post)).thenReturn(emptyList())
+        doThrow(IllegalStateException("Kafka недоступна"))
+            .doNothing()
+            .`when`(publisher)
+            .publish(post.sourceUrl, emptyList())
+
+        assertThrows(IllegalStateException::class.java) { service.collect(1, 1) }
+        assertFalse(hashes.containsKey(post.sourceUrl))
+
+        service.collect(1, 1)
+        assertTrue(hashes.containsKey(post.sourceUrl))
     }
 
-    private fun event(title: String): EventDraft {
-        return EventDraft(title, "Описание", null, null, null, null, null, null, null, EventCategory.OTHER, post("1").sourceUrl)
-    }
+    private fun post(id: String): SourcePost =
+        SourcePost(id, "Текст", "https://t.me/channel/$id", OffsetDateTime.parse("2026-10-21T12:00:00Z"))
+
+    private fun event(title: String): EventDraft =
+        EventDraft(title, "Описание", null, null, null, null, null, null, null, EventCategory.OTHER, post("1").sourceUrl)
 }

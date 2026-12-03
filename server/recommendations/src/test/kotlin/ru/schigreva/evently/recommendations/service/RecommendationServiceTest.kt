@@ -1,14 +1,21 @@
 package ru.schigreva.evently.recommendations.service
 
-import ru.schigreva.evently.events.domain.EventCategory
-import org.junit.jupiter.api.Assertions.*
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertThrows
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
-import org.mockito.Mockito.*
+import org.mockito.Mockito.anyList
+import org.mockito.Mockito.anyString
+import org.mockito.Mockito.mock
+import org.mockito.Mockito.verify
+import org.mockito.Mockito.verifyNoInteractions
+import org.mockito.Mockito.`when`
 import ru.schigreva.evently.events.domain.Event
-import ru.schigreva.evently.events.domain.EventPage
+import ru.schigreva.evently.events.domain.EventCategory
 import ru.schigreva.evently.events.domain.EventFilter
-import ru.schigreva.evently.events.service.EventService
+import ru.schigreva.evently.events.domain.EventPage
+import ru.schigreva.evently.events.service.EventCatalog
 import ru.schigreva.evently.recommendations.domain.EventMatch
 import ru.schigreva.evently.recommendations.exception.RecommendationsUnavailableException
 import ru.schigreva.evently.users.domain.User
@@ -16,7 +23,7 @@ import java.time.LocalDate
 import java.util.UUID
 
 class RecommendationServiceTest {
-    private val eventService = mock(EventService::class.java)
+    private val eventService = mock(EventCatalog::class.java)
     private val provider = mock(RecommendationProvider::class.java)
     private val service = RecommendationServiceImpl(eventService, provider)
     private val user = User(UUID.randomUUID(), "Ксения", "Хочу тихие творческие занятия, без шумных концертов")
@@ -30,8 +37,12 @@ class RecommendationServiceTest {
 
     @Test
     fun preservesFullInterestsAndSortsRecommendationsByScore() {
-        `when`(provider.select(user.interests, listOf(first, second))).thenReturn(listOf(
-            EventMatch(first.id, 75, "Работа с глиной"), EventMatch(second.id, 95, "Спокойное занятие живописью")))
+        `when`(provider.select(user.interests, listOf(first, second))).thenReturn(
+            listOf(
+                EventMatch(first.id, 75, "Работа с глиной"),
+                EventMatch(second.id, 95, "Спокойное занятие живописью"),
+            ),
+        )
 
         val result = service.recommend(user, 1)
 
@@ -62,13 +73,14 @@ class RecommendationServiceTest {
 
     @Test
     fun rejectsInventedDuplicateAndInvalidMatches() {
-        val invalid = listOf(
-            listOf(EventMatch(UUID.randomUUID(), 90, "Причина")),
-            listOf(EventMatch(first.id, 90, "Причина"), EventMatch(first.id, 80, "Ещё причина")),
-            listOf(EventMatch(first.id, 101, "Причина")),
-            listOf(EventMatch(first.id, 0, "Причина")),
-            listOf(EventMatch(first.id, 90, " "))
-        )
+        val invalid =
+            listOf(
+                listOf(EventMatch(UUID.randomUUID(), 90, "Причина")),
+                listOf(EventMatch(first.id, 90, "Причина"), EventMatch(first.id, 80, "Ещё причина")),
+                listOf(EventMatch(first.id, 101, "Причина")),
+                listOf(EventMatch(first.id, 0, "Причина")),
+                listOf(EventMatch(first.id, 90, " ")),
+            )
         for (matches in invalid) {
             `when`(provider.select(anyString(), anyList())).thenReturn(matches)
             assertThrows(RecommendationsUnavailableException::class.java) { service.recommend(user, 10) }
@@ -83,8 +95,19 @@ class RecommendationServiceTest {
         verifyNoInteractions(provider)
     }
 
-    private fun event(title: String): Event {
-        return Event(UUID.randomUUID(), title, "Описание", LocalDate.of(2026, 10, 30), LocalDate.of(2026, 10, 30),
-            null, null, "Санкт-Петербург", null, null, EventCategory.WORKSHOP, "https://t.me/channel/1")
-    }
+    private fun event(title: String): Event =
+        Event(
+            UUID.randomUUID(),
+            title,
+            "Описание",
+            LocalDate.of(2026, 10, 30),
+            LocalDate.of(2026, 10, 30),
+            null,
+            null,
+            "Санкт-Петербург",
+            null,
+            null,
+            EventCategory.WORKSHOP,
+            "https://t.me/channel/1",
+        )
 }

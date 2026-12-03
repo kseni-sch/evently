@@ -3,15 +3,17 @@ package ru.schigreva.evently.events.domain
 import java.util.Locale
 
 object EventMatcher {
-    fun normalize(value: String): String {
-        return value.lowercase(Locale.ROOT).replace(Regex("[^\\p{L}\\p{N}]"), "")
-    }
+    fun normalize(value: String): String = value.lowercase(Locale.ROOT).replace(Regex("[^\\p{L}\\p{N}]"), "")
 
-    fun matches(event: Event, draft: EventDraft): Boolean {
-        return normalize(event.title) == normalize(draft.title) && matchesDetails(event, draft)
-    }
+    fun matches(
+        event: Event,
+        draft: EventDraft,
+    ): Boolean = normalize(event.title) == normalize(draft.title) && matchesDetails(event, draft)
 
-    fun matchesDetails(event: Event, draft: EventDraft): Boolean {
+    fun matchesDetails(
+        event: Event,
+        draft: EventDraft,
+    ): Boolean {
         if (event.startDate == null || draft.startDate == null) {
             return false
         }

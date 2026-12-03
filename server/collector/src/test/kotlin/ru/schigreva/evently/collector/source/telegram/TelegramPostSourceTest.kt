@@ -87,18 +87,18 @@ class TelegramPostSourceTest {
         assertEquals(2, requests.get())
     }
 
-    private fun post(id: Int): String {
-        return """
-            <div class="tgme_widget_message" data-post="channel/$id">
-                <div class="tgme_widget_message_text">Событие $id</div>
-                <a class="tgme_widget_message_date" href="https://t.me/channel/$id">
-                    <time datetime="2026-10-22T12:00:${id}+00:00"></time>
-                </a>
-            </div>
+    private fun post(id: Int): String =
+        """
+        <div class="tgme_widget_message" data-post="channel/$id">
+            <div class="tgme_widget_message_text">Событие $id</div>
+            <a class="tgme_widget_message_date" href="https://t.me/channel/$id">
+                <time datetime="2026-10-22T12:00:$id+00:00"></time>
+            </a>
+        </div>
         """.trimIndent()
-    }
 
-    private fun historyLink(href: String, before: String): String {
-        return """<a class="tme_messages_more" data-before="$before" href="$href">История</a>"""
-    }
+    private fun historyLink(
+        href: String,
+        before: String,
+    ): String = """<a class="tme_messages_more" data-before="$before" href="$href">История</a>"""
 }

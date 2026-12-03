@@ -1,4 +1,9 @@
+server:
+  shutdown: graceful
+
 spring:
+  lifecycle:
+    timeout-per-shutdown-phase: 30s
   application:
     name: evently
   security:
@@ -20,16 +25,9 @@ spring:
     hibernate:
       ddl-auto: validate
 
-collector:
-  scheduling:
-    enabled: ${COLLECTION_ENABLED:true}
-    interval-ms: 900000
-    initial-delay-ms: 5000
-    post-limit: 100
-    batch-size: 100
-  telegram:
-    url: https://t.me/s/afishapeterburga
-    timeout-ms: 10000
+catalog:
+  target: ${CATALOG_TARGET:localhost:9090}
+  timeout: ${CATALOG_TIMEOUT_MS:2000}
 
 groq:
   url: https://api.groq.com/openai/v1/chat/completions

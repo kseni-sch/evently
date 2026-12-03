@@ -7,7 +7,7 @@ data class EventFilter(
     val dateFrom: LocalDate? = null,
     val dateTo: LocalDate? = null,
     val maxPrice: BigDecimal? = null,
-    val category: EventCategory? = null
+    val category: EventCategory? = null,
 ) {
     init {
         require(dateFrom == null || dateTo == null || dateTo >= dateFrom) {
@@ -17,9 +17,12 @@ data class EventFilter(
     }
 
     companion object {
-        fun from(dateFrom: LocalDate?, dateTo: LocalDate?, maxPrice: BigDecimal?, category: String?): EventFilter {
-            return EventFilter(dateFrom, dateTo, maxPrice, parseCategory(category))
-        }
+        fun from(
+            dateFrom: LocalDate?,
+            dateTo: LocalDate?,
+            maxPrice: BigDecimal?,
+            category: String?,
+        ): EventFilter = EventFilter(dateFrom, dateTo, maxPrice, parseCategory(category))
 
         private fun parseCategory(value: String?): EventCategory? {
             if (value == null) {

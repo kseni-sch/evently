@@ -18,5 +18,5 @@ data class Event(
     val priceDescription: String?,
     val category: EventCategory,
     val sourceUrl: String,
-    val sourceUrls: List<String> = listOf(sourceUrl)
+    val sourceUrls: List<String> = listOf(sourceUrl),
 )

@@ -3,8 +3,14 @@ plugins {
 }
 
 dependencies {
-    implementation(project(":events"))
-    implementation(project(":collector"))
+    implementation(project(":catalog-api"))
+    implementation(project(":contracts"))
+    implementation(libs.grpc.netty)
+    implementation(libs.spring.boot.data.jpa)
+    testImplementation(project(":events"))
+    testImplementation(libs.spring.boot.grpc.server)
+    testImplementation(libs.spring.boot.kafka)
+    testImplementation(libs.testcontainers.kafka)
     implementation(project(":users"))
     implementation(project(":favorites"))
     implementation(project(":recommendations"))

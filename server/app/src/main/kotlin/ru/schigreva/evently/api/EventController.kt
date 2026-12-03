@@ -10,7 +10,7 @@ import org.springframework.web.bind.annotation.RestController
 import ru.schigreva.evently.events.domain.Event
 import ru.schigreva.evently.events.domain.EventFilter
 import ru.schigreva.evently.events.domain.EventPage
-import ru.schigreva.evently.events.service.EventService
+import ru.schigreva.evently.events.service.EventCatalog
 import java.math.BigDecimal
 import java.time.LocalDate
 import java.util.UUID
@@ -18,7 +18,9 @@ import java.util.UUID
 @RestController
 @SecurityRequirements
 @RequestMapping("/api/events")
-class EventController(private val eventService: EventService) {
+class EventController(
+    private val eventService: EventCatalog,
+) {
     @GetMapping
     fun getEvents(
         @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) dateFrom: LocalDate?,
@@ -26,14 +28,14 @@ class EventController(private val eventService: EventService) {
         @RequestParam(required = false) maxPrice: BigDecimal?,
         @RequestParam(required = false) category: String?,
         @RequestParam(defaultValue = "0") page: Int,
-        @RequestParam(defaultValue = "20") size: Int
+        @RequestParam(defaultValue = "20") size: Int,
     ): EventPage {
         val filter = EventFilter.from(dateFrom, dateTo, maxPrice, category)
         return eventService.findAll(filter, page, size)
     }
 
     @GetMapping("/{id}")
-    fun getEvent(@PathVariable id: UUID): Event {
-        return eventService.getById(id)
-    }
+    fun getEvent(
+        @PathVariable id: UUID,
+    ): Event = eventService.getById(id)
 }

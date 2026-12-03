@@ -11,18 +11,23 @@ import org.springframework.context.annotation.Configuration
 @Configuration
 class OpenApiConfig {
     @Bean
-    fun eventlyOpenAPI(): OpenAPI {
-        return OpenAPI()
-            .info(Info()
-                .title("Evently API")
-                .version("1.0")
-                .description("Поиск и персональный подбор городских событий"))
-            .addSecurityItem(SecurityRequirement().addList("Bearer"))
-            .components(Components()
-                .addSecuritySchemes("Bearer", SecurityScheme()
-                    .name("Bearer")
-                    .type(SecurityScheme.Type.HTTP)
-                    .scheme("bearer")
-                    .bearerFormat("JWT")))
-    }
+    fun eventlyOpenAPI(): OpenAPI =
+        OpenAPI()
+            .info(
+                Info()
+                    .title("Evently API")
+                    .version("1.0")
+                    .description("Поиск и персональный подбор городских событий"),
+            ).addSecurityItem(SecurityRequirement().addList("Bearer"))
+            .components(
+                Components()
+                    .addSecuritySchemes(
+                        "Bearer",
+                        SecurityScheme()
+                            .name("Bearer")
+                            .type(SecurityScheme.Type.HTTP)
+                            .scheme("bearer")
+                            .bearerFormat("JWT"),
+                    ),
+            )
 }

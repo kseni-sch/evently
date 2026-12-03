@@ -20,26 +20,30 @@ import java.util.UUID
 @RequestMapping("/api/favorites")
 class FavoriteController(
     private val favoriteService: FavoriteService,
-    private val currentUserService: CurrentUserService
+    private val currentUserService: CurrentUserService,
 ) {
     @GetMapping
     fun getFavorites(
         @AuthenticationPrincipal jwt: Jwt,
         @RequestParam(defaultValue = "0") page: Int,
-        @RequestParam(defaultValue = "20") size: Int
-    ): EventPage {
-        return favoriteService.findAll(currentUserService.getProfile(jwt).id, page, size)
-    }
+        @RequestParam(defaultValue = "20") size: Int,
+    ): EventPage = favoriteService.findAll(currentUserService.getProfile(jwt).id, page, size)
 
     @PutMapping("/{eventId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    fun addFavorite(@AuthenticationPrincipal jwt: Jwt, @PathVariable eventId: UUID) {
+    fun addFavorite(
+        @AuthenticationPrincipal jwt: Jwt,
+        @PathVariable eventId: UUID,
+    ) {
         favoriteService.add(currentUserService.getProfile(jwt).id, eventId)
     }
 
     @DeleteMapping("/{eventId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    fun removeFavorite(@AuthenticationPrincipal jwt: Jwt, @PathVariable eventId: UUID) {
+    fun removeFavorite(
+        @AuthenticationPrincipal jwt: Jwt,
+        @PathVariable eventId: UUID,
+    ) {
         favoriteService.remove(currentUserService.getProfile(jwt).id, eventId)
     }
 }

@@ -1,14 +1,17 @@
 package ru.schigreva.evently.recommendations.source.groq
 
-import ru.schigreva.evently.events.domain.EventCategory
-import tools.jackson.module.kotlin.jacksonObjectMapper
 import com.sun.net.httpserver.HttpServer
 import org.junit.jupiter.api.AfterEach
-import org.junit.jupiter.api.Assertions.*
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertThrows
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import ru.schigreva.evently.events.domain.Event
+import ru.schigreva.evently.events.domain.EventCategory
 import ru.schigreva.evently.recommendations.exception.RecommendationsUnavailableException
+import tools.jackson.module.kotlin.jacksonObjectMapper
 import java.net.InetSocketAddress
 import java.util.UUID
 
@@ -21,8 +24,21 @@ class GroqRecommendationProviderTest {
     private var requestBody = ""
     private var calls = 0
     private var transientLimit = false
-    private val event = Event(UUID.randomUUID(), "Керамика", "Лепка из глины", null, null, null, null,
-        "Студия", null, null, EventCategory.WORKSHOP, "https://t.me/channel/1")
+    private val event =
+        Event(
+            UUID.randomUUID(),
+            "Керамика",
+            "Лепка из глины",
+            null,
+            null,
+            null,
+            null,
+            "Студия",
+            null,
+            null,
+            EventCategory.WORKSHOP,
+            "https://t.me/channel/1",
+        )
 
     @BeforeEach
     fun start() {
@@ -38,12 +54,21 @@ class GroqRecommendationProviderTest {
             exchange.responseBody.use { it.write(bytes) }
         }
         server.start()
-        provider = GroqRecommendationProvider(mapper, "http://127.0.0.1:${server.address.port}/completions",
-            "test-key", "test-model", 3000, 0)
+        provider =
+            GroqRecommendationProvider(
+                mapper,
+                "http://127.0.0.1:${server.address.port}/completions",
+                "test-key",
+                "test-model",
+                3000,
+                0,
+            )
     }
 
     @AfterEach
-    fun stop() { server.stop(0) }
+    fun stop() {
+        server.stop(0)
+    }
 
     @Test
     fun sendsFreeTextAndEventFactsAndReadsMatch() {
@@ -54,10 +79,30 @@ class GroqRecommendationProviderTest {
 
         assertEquals(event.id, result.single().eventId)
         val request = mapper.readTree(requestBody)
-        val input = mapper.readTree(request.path("messages").path(1).path("content").asText())
+        val input =
+            mapper.readTree(
+                request
+                    .path("messages")
+                    .path(1)
+                    .path("content")
+                    .asText(),
+            )
         assertEquals(interests, input.path("interests").asText())
-        assertEquals(event.description, input.path("events").path(0).path("description").asText())
-        assertTrue(request.path("response_format").path("json_schema").path("strict").asBoolean())
+        assertEquals(
+            event.description,
+            input
+                .path("events")
+                .path(0)
+                .path("description")
+                .asText(),
+        )
+        assertTrue(
+            request
+                .path("response_format")
+                .path("json_schema")
+                .path("strict")
+                .asBoolean(),
+        )
         assertFalse(requestBody.contains("test-key"))
     }
 
@@ -98,9 +143,19 @@ class GroqRecommendationProviderTest {
         assertFalse(error.message!!.contains("test-key"))
     }
 
-    private fun response(items: List<Map<String, Any>>): String {
-        return mapper.writeValueAsString(mapOf("choices" to listOf(mapOf("finish_reason" to "stop", "message" to mapOf(
-            "content" to mapper.writeValueAsString(mapOf("recommendations" to items))
-        )))))
-    }
+    private fun response(items: List<Map<String, Any>>): String =
+        mapper.writeValueAsString(
+            mapOf(
+                "choices" to
+                    listOf(
+                        mapOf(
+                            "finish_reason" to "stop",
+                            "message" to
+                                mapOf(
+                                    "content" to mapper.writeValueAsString(mapOf("recommendations" to items)),
+                                ),
+                        ),
+                    ),
+            ),
+        )
 }

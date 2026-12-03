@@ -13,7 +13,7 @@ import java.io.IOException
 @Component
 class TelegramPostSource(
     @param:Value("\${collector.telegram.url}") private val channelUrl: String,
-    @param:Value("\${collector.telegram.timeout-ms}") private val timeoutMs: Int
+    @param:Value("\${collector.telegram.timeout-ms}") private val timeoutMs: Int,
 ) : PostSource {
     private val parser = TelegramPostParser()
     private val logger = LoggerFactory.getLogger(TelegramPostSource::class.java)

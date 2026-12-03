@@ -1,61 +1,58 @@
 package ru.schigreva.evently
 
-import ru.schigreva.evently.events.domain.EventCategory
-import org.junit.jupiter.api.Assertions.*
+import org.junit.jupiter.api.AfterAll
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNotEquals
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertThrows
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
+import org.springframework.boot.test.context.TestConfiguration
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
-import org.springframework.test.web.servlet.MockMvc
-import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
-import org.springframework.test.web.servlet.result.MockMvcResultMatchers.*
-import tools.jackson.databind.ObjectMapper
-import java.util.UUID
-import java.time.OffsetDateTime
-import ru.schigreva.evently.collector.domain.SourcePost
-import ru.schigreva.evently.collector.repository.ProcessedPostRepository
-import ru.schigreva.evently.collector.service.PostImportService
+import org.springframework.context.annotation.Bean
+import org.springframework.context.annotation.Primary
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.test.context.DynamicPropertyRegistry
 import org.springframework.test.context.DynamicPropertySource
-import org.testcontainers.postgresql.PostgreSQLContainer
+import org.springframework.test.web.servlet.MockMvc
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
+import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
+import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import org.testcontainers.junit.jupiter.Container
 import org.testcontainers.junit.jupiter.Testcontainers
+import org.testcontainers.postgresql.PostgreSQLContainer
+import ru.schigreva.evently.events.domain.EventCategory
 import ru.schigreva.evently.events.domain.EventDraft
+import ru.schigreva.evently.events.importing.EventImportService
 import ru.schigreva.evently.events.service.EventService
+import tools.jackson.databind.ObjectMapper
 import java.math.BigDecimal
-import java.time.LocalDate
 import java.time.Clock
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
-import org.springframework.boot.test.context.TestConfiguration
-import org.springframework.context.annotation.Bean
-import org.springframework.context.annotation.Import
-import org.springframework.context.annotation.Primary
+import java.util.UUID
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
-@SpringBootTest(properties = ["collector.scheduling.enabled=false"])
+@SpringBootTest
 @AutoConfigureMockMvc
-@Import(EventPersistenceTest.FixedTimeConfig::class)
 @Testcontainers
 class EventPersistenceTest {
-    @Autowired
-    private lateinit var eventService: EventService
-    @Autowired
-    private lateinit var jdbc: JdbcTemplate
+    private val eventService get() = catalog.context.getBean(EventService::class.java)
+    private val jdbc get() = catalog.context.getBean(JdbcTemplate::class.java)
 
     @Autowired
     private lateinit var mvc: MockMvc
+
     @Autowired
     private lateinit var mapper: ObjectMapper
 
-    @Autowired
-    private lateinit var importer: PostImportService
-    @Autowired
-    private lateinit var processedPosts: ProcessedPostRepository
+    private val importer get() = catalog.context.getBean(EventImportService::class.java)
 
     @TestConfiguration(proxyBeanMethods = false)
     class FixedTimeConfig {
@@ -69,18 +66,31 @@ class EventPersistenceTest {
         @JvmStatic
         val postgres = PostgreSQLContainer("postgres:18-alpine")
 
+        @Container
+        @JvmStatic
+        val catalogPostgres = PostgreSQLContainer("postgres:18-alpine")
+
+        private val catalog by lazy { TestCatalog(catalogPostgres, listOf(FixedTimeConfig::class.java)) }
+
         @DynamicPropertySource
         @JvmStatic
         fun databaseProperties(registry: DynamicPropertyRegistry) {
+            registry.add("catalog.target") { catalog.target }
             registry.add("spring.datasource.url", postgres::getJdbcUrl)
             registry.add("spring.datasource.username", postgres::getUsername)
             registry.add("spring.datasource.password", postgres::getPassword)
+        }
+
+        @AfterAll
+        @JvmStatic
+        fun stopCatalog() {
+            catalog.close()
         }
     }
 
     @BeforeEach
     fun clearEvents() {
-        jdbc.execute("TRUNCATE evently.event_publications, evently.favorites, evently.events, evently.event_sources, evently.processed_posts")
+        catalog.clear()
     }
 
     @Test
@@ -146,12 +156,13 @@ class EventPersistenceTest {
         val start = CountDownLatch(1)
         val concert = event("Концерт")
         try {
-            val tasks = (1..2).map {
-                executor.submit<Any> {
-                    check(start.await(10, TimeUnit.SECONDS))
-                    eventService.saveFromSource(concert.sourceUrl, listOf(concert))
+            val tasks =
+                (1..2).map {
+                    executor.submit<Any> {
+                        check(start.await(10, TimeUnit.SECONDS))
+                        eventService.saveFromSource(concert.sourceUrl, listOf(concert))
+                    }
                 }
-            }
             start.countDown()
             for (task in tasks) {
                 task.get(15, TimeUnit.SECONDS)
@@ -181,7 +192,8 @@ class EventPersistenceTest {
         val draft = event("Концерт").copy(minPrice = BigDecimal.ZERO)
         val saved = eventService.saveFromSource(draft.sourceUrl, listOf(draft)).single()
 
-        mvc.perform(get("/api/events/${saved.id}"))
+        mvc
+            .perform(get("/api/events/${saved.id}"))
             .andExpect(status().isOk)
             .andExpect(jsonPath("$.id").value(saved.id.toString()))
             .andExpect(jsonPath("$.title").value("Концерт"))
@@ -192,20 +204,25 @@ class EventPersistenceTest {
 
     @Test
     fun missingEventReturns404() {
-        mvc.perform(get("/api/events/${UUID.randomUUID()}"))
+        mvc
+            .perform(get("/api/events/${UUID.randomUUID()}"))
             .andExpect(status().isNotFound)
             .andExpect(jsonPath("$.message").isNotEmpty)
     }
 
     @Test
     fun dateFilterIncludesEventsOverlappingPeriod() {
-        val festival = event("Фестиваль").copy(
-            startDate = LocalDate.of(2026, 10, 20), endDate = LocalDate.of(2026, 10, 25))
+        val festival =
+            event("Фестиваль").copy(
+                startDate = LocalDate.of(2026, 10, 20),
+                endDate = LocalDate.of(2026, 10, 25),
+            )
         val later = event("Концерт")
         val unknown = event("Без даты").copy(startDate = null, endDate = null)
         eventService.saveFromSource(festival.sourceUrl, listOf(festival, later, unknown))
 
-        mvc.perform(get("/api/events").param("dateFrom", "2026-10-25").param("dateTo", "2026-10-26"))
+        mvc
+            .perform(get("/api/events").param("dateFrom", "2026-10-25").param("dateTo", "2026-10-26"))
             .andExpect(status().isOk)
             .andExpect(jsonPath("$.total").value(1))
             .andExpect(jsonPath("$.items[0].title").value("Фестиваль"))
@@ -219,12 +236,14 @@ class EventPersistenceTest {
         val exhibition = event("Выставка").copy(minPrice = BigDecimal.ZERO, category = EventCategory.EXHIBITION)
         eventService.saveFromSource(free.sourceUrl, listOf(free, paid, unknown, exhibition))
 
-        mvc.perform(get("/api/events").param("maxPrice", "0").param("category", " concert "))
+        mvc
+            .perform(get("/api/events").param("maxPrice", "0").param("category", " concert "))
             .andExpect(status().isOk)
             .andExpect(jsonPath("$.total").value(1))
             .andExpect(jsonPath("$.items[0].title").value("Бесплатный концерт"))
 
-        mvc.perform(get("/api/events").param("maxPrice", "500").param("category", "CONCERT"))
+        mvc
+            .perform(get("/api/events").param("maxPrice", "500").param("category", "CONCERT"))
             .andExpect(status().isOk)
             .andExpect(jsonPath("$.total").value(2))
     }
@@ -236,17 +255,26 @@ class EventPersistenceTest {
         val ids = mutableSetOf<String>()
 
         for (page in 0..2) {
-            val result = mvc.perform(get("/api/events").param("page", page.toString()).param("size", "1"))
-                .andExpect(status().isOk)
-                .andExpect(jsonPath("$.total").value(3))
-                .andExpect(jsonPath("$.page").value(page))
-                .andExpect(jsonPath("$.size").value(1))
-                .andExpect(jsonPath("$.items.length()").value(1))
-                .andReturn()
-            val id = mapper.readTree(result.response.contentAsString).path("items").path(0).path("id").asText()
+            val result =
+                mvc
+                    .perform(get("/api/events").param("page", page.toString()).param("size", "1"))
+                    .andExpect(status().isOk)
+                    .andExpect(jsonPath("$.total").value(3))
+                    .andExpect(jsonPath("$.page").value(page))
+                    .andExpect(jsonPath("$.size").value(1))
+                    .andExpect(jsonPath("$.items.length()").value(1))
+                    .andReturn()
+            val id =
+                mapper
+                    .readTree(result.response.contentAsString)
+                    .path("items")
+                    .path(0)
+                    .path("id")
+                    .asText()
             assertTrue(ids.add(id))
         }
-        mvc.perform(get("/api/events").param("page", "3").param("size", "1"))
+        mvc
+            .perform(get("/api/events").param("page", "3").param("size", "1"))
             .andExpect(status().isOk)
             .andExpect(jsonPath("$.total").value(3))
             .andExpect(jsonPath("$.items").isEmpty)
@@ -254,66 +282,74 @@ class EventPersistenceTest {
 
     @Test
     fun invalidParametersReturn400() {
-        val invalidQueries = listOf(
-            "maxPrice=-1", "maxPrice=abc", "dateFrom=invalid", "dateFrom=2026-02-30",
-            "dateFrom=2026-10-30&dateTo=2026-10-20", "page=-1", "page=abc",
-            "size=0", "size=101", "page=2147483647", "category="
-        )
+        val invalidQueries =
+            listOf(
+                "maxPrice=-1",
+                "maxPrice=abc",
+                "dateFrom=invalid",
+                "dateFrom=2026-02-30",
+                "dateFrom=2026-10-30&dateTo=2026-10-20",
+                "page=-1",
+                "page=abc",
+                "size=0",
+                "size=101",
+                "page=2147483647",
+                "category=",
+            )
         for (query in invalidQueries) {
-            mvc.perform(get("/api/events?$query"))
+            mvc
+                .perform(get("/api/events?$query"))
                 .andExpect(status().isBadRequest)
                 .andExpect(jsonPath("$.message").isNotEmpty)
         }
-        mvc.perform(get("/api/events/invalid-id"))
+        mvc
+            .perform(get("/api/events/invalid-id"))
             .andExpect(status().isBadRequest)
             .andExpect(jsonPath("$.message").isNotEmpty)
     }
 
     @Test
     fun emptyCatalogReturns200AndEmptyPage() {
-        mvc.perform(get("/api/events"))
+        mvc
+            .perform(get("/api/events"))
             .andExpect(status().isOk)
             .andExpect(jsonPath("$.total").value(0))
             .andExpect(jsonPath("$.items").isEmpty)
     }
 
     @Test
-    fun eventAndProcessedMarkerCommitTogether() {
+    fun duplicateDeliveryDoesNotReapplyPost() {
         val draft = event("Концерт")
-        val post = SourcePost("channel/1", "Текст", draft.sourceUrl, OffsetDateTime.parse("2026-10-21T12:00:00Z"))
-        importer.save(post, listOf(draft), "a".repeat(64))
-        assertEquals("a".repeat(64), processedPosts.findHash(post.sourceUrl))
+        val id = UUID.randomUUID()
+        importer.importPost(id, draft.sourceUrl, listOf(draft))
+        importer.importPost(id, draft.sourceUrl, listOf(draft.copy(description = "Изменено")))
 
-        assertThrows(RuntimeException::class.java) {
-            importer.save(post, listOf(draft.copy(description = "Изменено")), "b".repeat(65))
-        }
-
-        assertEquals("a".repeat(64), processedPosts.findHash(post.sourceUrl))
+        assertEquals(1L, count())
         assertEquals("Описание", jdbc.queryForObject("SELECT description FROM evently.events", String::class.java))
     }
 
     @Test
     fun postWithoutEventsIsStillMarkedAsProcessed() {
-        val post = SourcePost("channel/1", "Описание парка", "https://t.me/channel/1",
-            OffsetDateTime.parse("2026-10-21T12:00:00Z"))
+        val id = UUID.randomUUID()
+        importer.importPost(id, "https://t.me/channel/1", emptyList())
 
-        importer.save(post, emptyList(), "a".repeat(64))
-
-        assertEquals("a".repeat(64), processedPosts.findHash(post.sourceUrl))
+        assertEquals(id, jdbc.queryForObject("SELECT id FROM evently.imported_messages", UUID::class.java))
         assertEquals(0L, count())
     }
 
     @Test
-    fun failedEventSaveDoesNotMarkPostAsProcessed() {
-        val draft = event("Концерт").copy(minPrice = BigDecimal("1000000000000"))
-        val post = SourcePost("channel/1", "Текст", draft.sourceUrl, OffsetDateTime.parse("2026-10-21T12:00:00Z"))
+    fun failedEventSaveDoesNotMarkMessageAsProcessed() {
+        val draft = event("Концерт")
+        val invalid = draft.copy(minPrice = BigDecimal("1000000000000"))
+        val id = UUID.randomUUID()
 
         assertThrows(RuntimeException::class.java) {
-            importer.save(post, listOf(draft), "a".repeat(64))
+            importer.importPost(id, draft.sourceUrl, listOf(invalid))
         }
-
-        assertNull(processedPosts.findHash(post.sourceUrl))
         assertEquals(0L, count())
+
+        importer.importPost(id, draft.sourceUrl, listOf(draft))
+        assertEquals(1L, count())
     }
 
     @Test
@@ -327,13 +363,16 @@ class EventPersistenceTest {
         val drafts = listOf(past, current, ongoing, future, unknown).map { it.copy(minPrice = BigDecimal.ZERO) }
         val saved = eventService.saveFromSource(past.sourceUrl, drafts)
 
-        mvc.perform(get("/api/events"))
+        mvc
+            .perform(get("/api/events"))
             .andExpect(status().isOk)
             .andExpect(jsonPath("$.total").value(3))
             .andExpect(jsonPath("$.items[*].title").value(org.hamcrest.Matchers.containsInAnyOrder("Сегодня", "Многодневное", "Будущее")))
-        mvc.perform(get("/api/events").param("maxPrice", "0"))
+        mvc
+            .perform(get("/api/events").param("maxPrice", "0"))
             .andExpect(jsonPath("$.total").value(3))
-        mvc.perform(get("/api/events/${saved[0].id}"))
+        mvc
+            .perform(get("/api/events/${saved[0].id}"))
             .andExpect(status().isOk)
             .andExpect(jsonPath("$.title").value("Прошедшее"))
         assertEquals(5L, count())
@@ -344,18 +383,21 @@ class EventPersistenceTest {
         val past = event("Прошедшее").copy(startDate = LocalDate.of(2026, 10, 10), endDate = LocalDate.of(2026, 10, 10))
         eventService.saveFromSource(past.sourceUrl, listOf(past, event("Будущее")))
 
-        mvc.perform(get("/api/events").param("dateFrom", "2026-10-01").param("dateTo", "2026-10-15"))
+        mvc
+            .perform(get("/api/events").param("dateFrom", "2026-10-01").param("dateTo", "2026-10-15"))
             .andExpect(status().isOk)
             .andExpect(jsonPath("$.total").value(1))
             .andExpect(jsonPath("$.items[0].title").value("Прошедшее"))
-        mvc.perform(get("/api/events").param("dateTo", "2026-10-15"))
+        mvc
+            .perform(get("/api/events").param("dateTo", "2026-10-15"))
             .andExpect(status().isOk)
             .andExpect(jsonPath("$.total").value(1))
     }
 
     @Test
     fun categoriesArePublicAndContainOther() {
-        mvc.perform(get("/api/categories"))
+        mvc
+            .perform(get("/api/categories"))
             .andExpect(status().isOk)
             .andExpect(jsonPath("$.length()").value(EventCategory.entries.size))
             .andExpect(jsonPath("$[?(@.code == 'OTHER')].title").value(org.hamcrest.Matchers.contains("Другое")))
@@ -366,11 +408,13 @@ class EventPersistenceTest {
         val other = event("Настольные игры").copy(category = EventCategory.OTHER)
         eventService.saveFromSource(other.sourceUrl, listOf(other, event("Концерт")))
 
-        mvc.perform(get("/api/events").param("category", "OTHER"))
+        mvc
+            .perform(get("/api/events").param("category", "OTHER"))
             .andExpect(status().isOk)
             .andExpect(jsonPath("$.total").value(1))
             .andExpect(jsonPath("$.items[0].category").value("OTHER"))
-        mvc.perform(get("/api/events").param("category", "unknown"))
+        mvc
+            .perform(get("/api/events").param("category", "unknown"))
             .andExpect(status().isBadRequest)
     }
 
@@ -387,12 +431,13 @@ class EventPersistenceTest {
     @Test
     fun doesNotMergeDifferentDatesLocationsOrTimes() {
         val original = event("Концерт").copy(startTime = java.time.LocalTime.of(18, 0))
-        val variants = listOf(
-            original,
-            original.copy(startDate = original.startDate!!.plusDays(1), endDate = original.endDate!!.plusDays(1)),
-            original.copy(location = "Другая площадка"),
-            original.copy(startTime = java.time.LocalTime.of(20, 0))
-        )
+        val variants =
+            listOf(
+                original,
+                original.copy(startDate = original.startDate!!.plusDays(1), endDate = original.endDate!!.plusDays(1)),
+                original.copy(location = "Другая площадка"),
+                original.copy(startTime = java.time.LocalTime.of(20, 0)),
+            )
         variants.forEachIndexed { index, draft ->
             val source = "https://example.test/$index"
             eventService.saveFromSource(source, listOf(draft.copy(sourceUrl = source)))
@@ -404,8 +449,11 @@ class EventPersistenceTest {
     fun doesNotMergeEventsWithoutDateOrLocation() {
         for (index in 1..2) {
             val source = "https://example.test/$index"
-            val drafts = listOf(event("Без даты").copy(startDate = null, endDate = null, sourceUrl = source),
-                event("Без места").copy(location = null, sourceUrl = source))
+            val drafts =
+                listOf(
+                    event("Без даты").copy(startDate = null, endDate = null, sourceUrl = source),
+                    event("Без места").copy(location = null, sourceUrl = source),
+                )
             eventService.saveFromSource(source, drafts)
         }
         assertEquals(4L, count())
@@ -469,13 +517,14 @@ class EventPersistenceTest {
         val executor = Executors.newFixedThreadPool(2)
         val start = CountDownLatch(1)
         try {
-            val tasks = (1..2).map { index ->
-                executor.submit<Any> {
-                    check(start.await(10, TimeUnit.SECONDS))
-                    val draft = event("Концерт").copy(sourceUrl = "https://example.test/$index")
-                    eventService.saveFromSource(draft.sourceUrl, listOf(draft))
+            val tasks =
+                (1..2).map { index ->
+                    executor.submit<Any> {
+                        check(start.await(10, TimeUnit.SECONDS))
+                        val draft = event("Концерт").copy(sourceUrl = "https://example.test/$index")
+                        eventService.saveFromSource(draft.sourceUrl, listOf(draft))
+                    }
                 }
-            }
             start.countDown()
             tasks.forEach { it.get(15, TimeUnit.SECONDS) }
         } finally {
@@ -526,12 +575,20 @@ class EventPersistenceTest {
         assertEquals(1L, count())
     }
 
-    private fun count(): Long {
-        return jdbc.queryForObject("SELECT count(*) FROM evently.events", Long::class.java)!!
-    }
+    private fun count(): Long = jdbc.queryForObject("SELECT count(*) FROM evently.events", Long::class.java)!!
 
-    private fun event(title: String): EventDraft {
-        return EventDraft(title, "Описание", LocalDate.of(2026, 10, 30), LocalDate.of(2026, 10, 30),
-            null, null, "Санкт-Петербург", null, null, EventCategory.CONCERT, "https://t.me/channel/1")
-    }
+    private fun event(title: String): EventDraft =
+        EventDraft(
+            title,
+            "Описание",
+            LocalDate.of(2026, 10, 30),
+            LocalDate.of(2026, 10, 30),
+            null,
+            null,
+            "Санкт-Петербург",
+            null,
+            null,
+            EventCategory.CONCERT,
+            "https://t.me/channel/1",
+        )
 }

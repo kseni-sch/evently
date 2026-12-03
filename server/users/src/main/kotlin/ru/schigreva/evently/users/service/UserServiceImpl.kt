@@ -5,14 +5,23 @@ import ru.schigreva.evently.users.domain.User
 import ru.schigreva.evently.users.repository.UserRepository
 
 @Service
-class UserServiceImpl(private val userRepository: UserRepository) : UserService {
-    override fun getProfile(authSubject: String, name: String): User {
+class UserServiceImpl(
+    private val userRepository: UserRepository,
+) : UserService {
+    override fun getProfile(
+        authSubject: String,
+        name: String,
+    ): User {
         validateSubject(authSubject)
         val initialName = name.trim().ifBlank { "Пользователь" }.take(100)
         return userRepository.getOrCreate(authSubject, initialName)
     }
 
-    override fun updateProfile(authSubject: String, name: String, interests: String): User {
+    override fun updateProfile(
+        authSubject: String,
+        name: String,
+        interests: String,
+    ): User {
         validateSubject(authSubject)
         val trimmedName = name.trim()
         val trimmedInterests = interests.trim()

@@ -1,10 +1,23 @@
+plugins {
+    alias(libs.plugins.spring.boot)
+}
+
 dependencies {
-    implementation(project(":events"))
-    implementation(libs.spring.context)
-    implementation(libs.spring.jdbc)
-    implementation(libs.slf4j)
+    implementation(project(":catalog-api"))
+    implementation(project(":contracts"))
+    implementation(libs.spring.boot.jdbc)
+    implementation(libs.spring.boot.liquibase)
+    implementation(libs.spring.boot.kafka)
+    implementation(libs.spring.boot.jackson)
+    implementation(libs.kotlin.reflect)
     implementation(libs.jsoup)
     implementation(libs.jackson.kotlin)
+    implementation(libs.coroutines)
+    runtimeOnly(libs.postgresql)
+}
+
+tasks.bootJar {
+    archiveFileName.set("collector.jar")
 }
 
 tasks.test {

@@ -17,7 +17,7 @@ open class UserEntity(
     @field:Column(nullable = false, length = 100)
     open var name: String = "",
     @field:Column(nullable = false, length = 2000)
-    open var interests: String = ""
+    open var interests: String = "",
 ) {
     fun toDomain(): User = User(id, name, interests)
 }

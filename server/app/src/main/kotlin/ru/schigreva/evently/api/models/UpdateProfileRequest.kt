@@ -8,5 +8,5 @@ data class UpdateProfileRequest(
     @field:Size(max = 100, message = "Имя должно содержать не больше 100 символов")
     val name: String,
     @field:Size(max = 2000, message = "Интересы должны содержать не больше 2000 символов")
-    val interests: String
+    val interests: String,
 )

@@ -10,5 +10,5 @@ import jakarta.persistence.Table
 open class EventSourceEntity(
     @field:Id
     @field:Column(name = "source_url", nullable = false, columnDefinition = "text")
-    open var sourceUrl: String = ""
+    open var sourceUrl: String = "",
 )

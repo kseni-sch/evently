@@ -15,7 +15,7 @@ data class EventDraft(
     val minPrice: BigDecimal?,
     val priceDescription: String?,
     val category: EventCategory,
-    val sourceUrl: String
+    val sourceUrl: String,
 ) {
     init {
         require(title.isNotBlank()) { "Название события не может быть пустым" }
