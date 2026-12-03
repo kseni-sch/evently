@@ -20,4 +20,81 @@ Evently будет собирать события из разных источ�
 - описывать свои интересы в свободной форме;
 - получать персональные рекомендации.
 
-Для смыслового сопоставления интересов пользователя с событиями планируется использовать LLM.
+## Backend
+
+Backend состоит из трёх Spring Boot-приложений.
+
+| Сервис | Ответственность |
+| --- | --- |
+| `app` | REST API, проверка JWT, профиль, избранное и рекомендации. Запрашивает события у каталога по gRPC. |
+| `events` | Каталог, фильтрация и дедупликация событий. Принимает gRPC-запросы и импортирует публикации из Kafka. |
+| `collector` | Сбор Telegram-публикаций и извлечение событий через Groq. Обрабатывает несколько постов параллельно и отправляет результаты в Kafka. |
+
+Сервисы используют отдельные базы в одном PostgreSQL и запускают свои миграции Liquibase. `catalog-api` содержит модели и интерфейс чтения каталога, `contracts` — Protobuf-контракты и преобразования данных. Бизнес-сервисы обращаются к интерфейсам, сетевые адаптеры работают с gRPC и Kafka.
+
+При добавлении в избранное `app` проверяет существование события по gRPC. Отсутствующее событие даёт HTTP 404, недоступность каталога — HTTP 503. Вызов каталога по умолчанию ограничен двумя секундами. При gRPC `UNAVAILABLE` разрешён один повтор в пределах того же deadline.
+
+Сборщик публикует результаты в `evently.collected-posts` и отмечает пост как отправленный только после подтверждения Kafka. Каталог сохраняет изменения и идентификатор сообщения в одной транзакции. При повторной доставке тот же идентификатор не применяется второй раз. После исчерпания повторных попыток проблемное сообщение сохраняется в `evently.collected-posts.DLT`.
+
+## Запуск
+
+Нужен Docker Compose. Порты `8080` и `8081` должны быть свободны.
+
+```bash
+cp .env.example .env
+```
+
+В `.env` задайте `POSTGRES_PASSWORD` и `KEYCLOAK_ADMIN_PASSWORD`. Для импорта и рекомендаций заполните `GROQ_API_KEY`. Чтобы запустить API с пустым каталогом и без запросов к Telegram, задайте `COLLECTION_ENABLED=false`.
+
+```bash
+docker compose up -d --build
+```
+
+Приложение доступно на `http://localhost:8080`, Keycloak — на `http://localhost:8081`. Kafka, gRPC и PostgreSQL доступны внутри сети Compose. Новый стек использует проект и тома `evently-lab2`.
+
+Swagger UI: [http://localhost:8080/swagger-ui/index.html](http://localhost:8080/swagger-ui/index.html). Для защищённых запросов нажмите **Authorize** и вставьте access token без префикса `Bearer`.
+
+Сбор повторяется каждые 15 минут. Первое заполнение каталога зависит от лимитов Groq. Число одновременно обрабатываемых постов задаётся через `COLLECTION_PARALLELISM` (по умолчанию 2).
+
+```bash
+curl http://localhost:8080/actuator/health
+curl http://localhost:8080/api/events
+curl http://localhost:8080/api/categories
+curl 'http://localhost:8080/api/events?category=EXHIBITION&maxPrice=500'
+```
+
+По умолчанию показываются текущие и будущие события. Для периода используются параметры `dateFrom` и `dateTo`, для страниц — `page` и `size`.
+
+```bash
+docker compose logs -f app events collector
+docker compose down
+```
+
+При остановке `app` и каталог дают активным запросам время завершиться. Сборщик прекращает запуск новых циклов. При прерывании импорта публикации без подтверждённой отправки остаются доступными для следующего сбора. Остановка Compose сохраняет данные.
+
+## Личные данные и рекомендации
+
+Для входа используется OAuth 2.0 Authorization Code с PKCE S256. В OAuth-клиенте указать:
+
+- Client ID: `evently`, без client secret;
+- Authorization URL: `http://localhost:8081/realms/evently/protocol/openid-connect/auth`;
+- Token URL: `http://localhost:8081/realms/evently/protocol/openid-connect/token`;
+- Redirect URI: `http://localhost:8080/callback`;
+- Scope: `openid profile email`.
+
+На странице входа можно зарегистрироваться. Access token передаётся в заголовке `Authorization: Bearer <access_token>`.
+
+- `GET /api/users/me` — профиль, `PUT /api/users/me` — обновление полей `name` и `interests`.
+- `GET /api/favorites` — избранное, `PUT` и `DELETE /api/favorites/{eventId}` — добавить и удалить событие.
+- `GET /api/recommendations?limit=10` — рекомендации. Перед запросом нужно заполнить интересы в профиле.
+
+Ответ LLM может занять минуту и дольше. Если Groq недоступен, рекомендации возвращают HTTP 503.
+
+## Тесты
+
+Нужны JDK 25 и работающий Docker. Интеграционные тесты поднимают PostgreSQL и Kafka, запускают каталожный сервис и проверяют REST-запросы через gRPC.
+
+```bash
+cd server
+./gradlew test ktlintCheck
+```
