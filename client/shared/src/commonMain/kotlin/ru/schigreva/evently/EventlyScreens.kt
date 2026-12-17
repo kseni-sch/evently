@@ -1,6 +1,7 @@
 package ru.schigreva.evently
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.border
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -11,6 +12,8 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -21,6 +24,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -38,11 +42,11 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Button
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -52,12 +56,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -91,21 +98,44 @@ internal fun EventsScreen(
     requestLocalNetwork: (() -> Unit)?,
 ) {
     val result = state.events
+    val list = rememberLazyListState()
+    val dateHeaderIndex = 2
+    LaunchedEffect(state.day, state.filters) {
+        if (list.firstVisibleItemIndex >= dateHeaderIndex) list.requestScrollToItem(dateHeaderIndex)
+    }
     LazyColumn(
         Modifier.fillMaxSize().padding(horizontal = 15.dp),
+        state = list,
         verticalArrangement = Arrangement.spacedBy(9.dp),
     ) {
         item { EventsHeader(state, chooseDay, onFilters, onConnection, onLogout) }
-        state.authError?.let { error -> item { InlineError(error) } }
-        item { CategoryShortcuts(state.filters.category) { apply(state.filters.copy(category = if (it == state.filters.category) null else it)) } }
         item {
-            Text(state.day.displayDate(), Modifier.padding(top = 9.dp), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-            if (state.filters != Filters()) {
-                TextButton(onClick = { apply(Filters()) }) { Text("Сбросить фильтры") }
+            CategoryShortcuts(state.filters.category) {
+                apply(state.filters.copy(category = if (it == state.filters.category) null else it))
             }
         }
-        val events = result.data?.items.orEmpty().sortedWith(compareBy<Event> { it.startTime == null }.thenBy { it.startTime })
-        if (result.busy && events.isEmpty()) item { Progress("Загружаем афишу…") }
+        stickyHeader(key = "catalog-date") {
+            Row(
+                Modifier.fillMaxWidth().background(Lilac),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    state.day.displayDate(), Modifier.weight(1f),
+                    style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold,
+                )
+                RefreshButton("Обновить афишу", result.busy, {
+                    if (list.firstVisibleItemIndex >= dateHeaderIndex) list.requestScrollToItem(dateHeaderIndex)
+                    reload()
+                })
+            }
+        }
+        state.authError?.let { error -> item { InlineError(error) } }
+        if (state.filters != Filters()) item {
+            TextButton(onClick = { apply(Filters()) }) { Text("Сбросить фильтры") }
+        }
+        val events = result.data?.items.orEmpty()
+        val (timed, untimed) = events.partition { it.startTime != null }
+        if (result.busy && events.isEmpty()) items(4) { index -> EventSkeleton(index == 0) }
         if (result.error != null && events.isEmpty()) item {
             Feedback("Афиша недоступна", result.error, "Повторить", reload)
             if (requestLocalNetwork != null) {
@@ -116,15 +146,52 @@ internal fun EventsScreen(
         if (result.data != null && events.isEmpty() && result.error == null) item {
             Feedback("Событий пока нет", "Выберите другую дату или измените фильтры.")
         }
-        items(events, key = Event::id) { EventRow(it, state, open, toggle) }
+        items(timed.sortedBy(Event::startTime), key = Event::id) { EventRow(it, state, open, toggle) }
+        if (timed.isNotEmpty() && untimed.isNotEmpty()) item(key = "catalog-unscheduled") {
+            Row(
+                Modifier.fillMaxWidth().padding(vertical = 5.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    "Время не указано",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                HorizontalDivider(Modifier.weight(1f), color = MaterialTheme.colorScheme.outlineVariant)
+            }
+        }
+        items(untimed, key = Event::id) { EventRow(it, state, open, toggle) }
         if (events.isNotEmpty()) item {
             when {
                 result.busy -> Progress("Загружаем события…")
                 result.error != null -> Feedback("События не загрузились", result.error, "Повторить", loadMore)
                 result.data?.hasNext == true -> TextButton(onClick = loadMore) { Text("Показать ещё") }
-                else -> TextButton(onClick = reload) { Text("Обновить афишу") }
             }
         }
+    }
+}
+
+@Composable
+private fun EventSkeleton(announceLoading: Boolean) {
+    val placeholder = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.17f)
+    Row(
+        Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(16.dp))
+            .semantics {
+                if (announceLoading) {
+                    contentDescription = "Загружаем афишу"
+                    liveRegion = LiveRegionMode.Polite
+                }
+            }.padding(horizontal = 12.dp, vertical = 20.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Spacer(Modifier.width(42.dp).height(13.dp).background(placeholder, RoundedCornerShape(4.dp)))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+            Spacer(Modifier.fillMaxWidth(0.9f).height(15.dp).background(placeholder, RoundedCornerShape(4.dp)))
+            Spacer(Modifier.fillMaxWidth(0.64f).height(12.dp).background(placeholder, RoundedCornerShape(4.dp)))
+        }
+        EventlyIcon(Glyph.BOOKMARK, color = placeholder)
     }
 }
 
@@ -159,8 +226,8 @@ private fun EventsHeader(
                     if (state.signedIn) {
                         HorizontalDivider(Modifier.padding(horizontal = 12.dp), color = Lilac)
                         DropdownMenuItem(
-                            text = { Text("Выйти из аккаунта") },
-                            leadingIcon = { EventlyIcon(Glyph.LOGOUT) },
+                            text = { Text("Выйти из аккаунта", color = MaterialTheme.colorScheme.error) },
+                            leadingIcon = { EventlyIcon(Glyph.LOGOUT, MaterialTheme.colorScheme.error) },
                             onClick = { menuOpen = false; onLogout() },
                         )
                     }
@@ -200,12 +267,14 @@ private fun CategoryShortcuts(selected: String?, tap: (String) -> Unit) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         shortcuts.forEachIndexed { index, category ->
             val active = category.code == selected
+            val shape = RoundedCornerShape(14.dp)
             Column(
-                Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(if (active) Panel else Lilac)
+                Modifier.weight(1f).clip(shape).background(if (active) Pistachio else Panel)
+                    .border(1.dp, if (active) Plum.copy(alpha = 0.32f) else Plum.copy(alpha = 0.12f), shape)
                     .clickable(role = Role.Button, onClick = { tap(category.code) })
                     .semantics { this.selected = active },
             ) {
-                Canvas(Modifier.fillMaxWidth().aspectRatio(1.7f).clip(RoundedCornerShape(12.dp))) {
+                Canvas(Modifier.fillMaxWidth().aspectRatio(1.7f)) {
                     val tile = sprite.width / 3
                     val targetAspect = size.width / size.height
                     val width = min(tile, (sprite.height * targetAspect).roundToInt()).coerceAtLeast(1)
@@ -217,7 +286,10 @@ private fun CategoryShortcuts(selected: String?, tap: (String) -> Unit) {
                         dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()),
                     )
                 }
-                Text(category.title, Modifier.padding(horizontal = 3.dp, vertical = 5.dp), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                Text(
+                    category.title, Modifier.fillMaxWidth().padding(horizontal = 3.dp, vertical = 7.dp),
+                    textAlign = TextAlign.Center, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold,
+                )
             }
         }
     }
@@ -233,13 +305,19 @@ internal fun EventDetails(
 ) {
     val event = screen.event.data
     Column(Modifier.fillMaxSize().padding(horizontal = 15.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Column(Modifier.fillMaxWidth().background(Plum, RoundedCornerShape(22.dp)).padding(horizontal = 12.dp, vertical = 6.dp)) {
+        Row(
+            Modifier.fillMaxWidth().background(Plum, RoundedCornerShape(22.dp))
+                .padding(start = 4.dp, end = 16.dp, top = 12.dp, bottom = 12.dp),
+            verticalAlignment = Alignment.Top,
+        ) {
             IconButton(onClick = onBack) { EventlyIcon(Glyph.BACK, Color.White, description = "Назад") }
             if (event != null) {
                 val category = screen.categories.data?.firstOrNull { it.code == event.category }?.title
                     ?: shortcuts.firstOrNull { it.code == event.category }?.title
-                if (category != null) Text(category, Modifier.padding(horizontal = 5.dp), color = Color.White, style = MaterialTheme.typography.labelLarge)
-                Text(event.title, Modifier.padding(start = 5.dp, end = 5.dp, bottom = 10.dp), style = MaterialTheme.typography.headlineSmall, color = Color.White, fontWeight = FontWeight.Bold)
+                Column(Modifier.weight(1f).padding(start = 4.dp, top = 4.dp, bottom = 4.dp)) {
+                    if (category != null) Text(category, color = Color.White, style = MaterialTheme.typography.labelLarge)
+                    Text(event.title, style = MaterialTheme.typography.headlineSmall, color = Color.White, fontWeight = FontWeight.Bold)
+                }
             }
         }
         if (screen.event.busy) Progress("Загружаем событие…")
@@ -284,21 +362,25 @@ internal fun EventDetails(
 internal fun FavoritesScreen(
     screen: EventlyState, login: () -> Unit, register: () -> Unit, open: (String) -> Unit, toggle: (Event) -> Unit, reload: () -> Unit,
 ) {
-    LazyColumn(Modifier.fillMaxSize().padding(horizontal = 15.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-        item { PageTitle("Избранное") }
-        if (!screen.signedIn) item {
-            SignInPrompt("Войдите, чтобы сохранять события", Glyph.BOOKMARK, screen.signingIn, screen.authError, login, register)
-        } else {
-            val result = screen.favorites
-            val events = result.data.orEmpty()
-            if (result.busy) item { Progress("Загружаем избранное…") }
-            if (result.error != null) item { Feedback("Избранное недоступно", result.error, "Повторить", reload) }
-            if (result.data != null && events.isEmpty() && !result.busy && result.error == null) {
-                item { Feedback("Пока ничего не сохранено", "Нажмите на закладку рядом с событием в афише.") }
-            }
-            items(events, key = Event::id) { EventRow(it, screen, open, toggle) }
-            if (events.isNotEmpty() && result.error == null && !result.busy) {
-                item { TextButton(onClick = reload) { Text("Обновить избранное") } }
+    val result = screen.favorites
+    Column(
+        Modifier.fillMaxSize().padding(horizontal = 15.dp),
+        verticalArrangement = Arrangement.spacedBy(9.dp),
+    ) {
+        PageTitle("Избранное", action = if (screen.signedIn) {
+            { RefreshButton("Обновить избранное", result.busy, reload, Color.White) }
+        } else null)
+        LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+            if (!screen.signedIn) item {
+                SignInPrompt("Войдите, чтобы сохранять события", Glyph.BOOKMARK, screen.signingIn, screen.authError, login, register)
+            } else {
+                val events = result.data.orEmpty()
+                if (result.busy) item { Progress("Загружаем избранное…") }
+                if (result.error != null) item { Feedback("Избранное недоступно", result.error, "Повторить", reload) }
+                if (result.data != null && events.isEmpty() && !result.busy && result.error == null) {
+                    item { Feedback("Пока ничего не сохранено", "Нажмите на закладку рядом с событием в афише.") }
+                }
+                items(events, key = Event::id) { EventRow(it, screen, open, toggle) }
             }
         }
     }
@@ -413,7 +495,7 @@ internal fun FiltersSheet(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         Text("Только бесплатные", Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
-                        Switch(checked = free, onCheckedChange = null)
+                        PlatformFreeSwitch(checked = free, onCheckedChange = { free = it })
                     }
                     if (!free) {
                         OutlinedTextField(

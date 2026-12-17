@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import kotlin.time.Clock
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -78,14 +79,12 @@ internal class EventlyViewModel : ViewModel() {
 
     fun chooseDay(day: LocalDate) {
         if (day == state.value.day) return
-        mutable.update { it.copy(day = day) }
-        reloadEvents()
+        loadEvents(append = false, day = day)
     }
 
     fun applyFilters(filters: Filters) {
         if (filters == state.value.filters) return
-        mutable.update { it.copy(filters = filters) }
-        reloadEvents()
+        loadEvents(append = false, filters = filters)
     }
 
     fun reloadEvents() = loadEvents(append = false)
@@ -102,13 +101,18 @@ internal class EventlyViewModel : ViewModel() {
         if (!load.busy && load.data?.hasNext == true) loadEvents(append = true)
     }
 
-    private fun loadEvents(append: Boolean) {
+    private fun loadEvents(
+        append: Boolean,
+        day: LocalDate = state.value.day,
+        filters: Filters = state.value.filters,
+    ) {
         feedJob?.cancel()
         val snapshot = state.value
         val previous = snapshot.events.data.takeIf { append }
-        mutable.update { it.copy(events = Load(data = previous, busy = true)) }
+        mutable.update { it.copy(day = day, filters = filters, events = Load(data = previous, busy = true)) }
         feedJob = viewModelScope.launch {
-            val result = fetch { api.events(snapshot.settings, snapshot.day.toString(), snapshot.filters, (previous?.page ?: -1) + 1) }
+            val result = fetch { api.events(snapshot.settings, day.toString(), filters, (previous?.page ?: -1) + 1) }
+            ensureActive()
             val combined = result.data?.let { page ->
                 if (previous == null) page else page.copy(items = (previous.items + page.items).distinctBy(Event::id))
             }

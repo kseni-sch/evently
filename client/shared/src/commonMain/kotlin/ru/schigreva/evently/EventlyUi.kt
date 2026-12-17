@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -31,13 +33,14 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -47,10 +50,11 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.datetime.LocalDate
 
-internal enum class Glyph { CALENDAR, BOOKMARK, SPARK, FILTER, BACK, MORE, CONNECTION, LOGOUT }
+internal enum class Glyph { CALENDAR, BOOKMARK, SPARK, FILTER, BACK, MORE, CONNECTION, LOGOUT, REFRESH }
 
 @Composable
 internal fun EventlyIcon(
@@ -58,8 +62,9 @@ internal fun EventlyIcon(
     color: Color = Ink,
     filled: Boolean = false,
     description: String? = null,
+    iconSize: Dp = 24.dp,
 ) {
-    Canvas(Modifier.size(24.dp).semantics {
+    Canvas(Modifier.size(iconSize).semantics {
         if (description != null) contentDescription = description
     }) {
         val scale = size.width / 24
@@ -101,6 +106,15 @@ internal fun EventlyIcon(
                 line(17, 8, 21, 12)
                 line(17, 16, 21, 12)
             }
+            Glyph.REFRESH -> {
+                val path = Path().apply {
+                    arcTo(Rect(p(5, 5), p(19, 19)), 45f, 298f, true)
+                    lineTo(p(19, 5).x, p(19, 5).y)
+                    moveTo(p(19, 10).x, p(19, 10).y)
+                    lineTo(p(14, 10).x, p(14, 10).y)
+                }
+                drawPath(path, color, style = Stroke(1.8f * scale, cap = StrokeCap.Round, join = StrokeJoin.Round))
+            }
             Glyph.MORE -> listOf(5, 12, 19).forEach { drawCircle(color, 1.5f * scale, p(it, 12)) }
         }
     }
@@ -116,23 +130,31 @@ internal fun EventlyNavigation(current: Tab, select: (Tab) -> Unit) {
         Tab.entries.forEach { tab ->
             val active = current == tab
             Column(
-                Modifier.weight(1f).heightIn(min = 56.dp)
-                    .selectable(active, role = Role.Tab, onClick = { select(tab) }).padding(vertical = 5.dp),
+                Modifier.weight(1f).heightIn(min = 48.dp)
+                    .selectable(
+                        selected = active, interactionSource = null, indication = null,
+                        role = Role.Tab, onClick = { select(tab) },
+                    ).padding(bottom = 2.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
             ) {
-                Box(
-                    Modifier.clip(RoundedCornerShape(20.dp)).background(if (active) Panel else Lilac)
-                        .padding(horizontal = 13.dp, vertical = 2.dp),
-                ) {
-                    EventlyIcon(when (tab) {
+                Spacer(
+                    Modifier.width(22.dp).height(3.dp)
+                        .background(if (active) Pistachio else Color.Transparent, RoundedCornerShape(2.dp)),
+                )
+                EventlyIcon(
+                    icon = when (tab) {
                         Tab.EVENTS -> Glyph.CALENDAR
                         Tab.FAVORITES -> Glyph.BOOKMARK
                         Tab.RECOMMENDATIONS -> Glyph.SPARK
-                    })
-                }
+                    },
+                    color = if (active) Ink else MaterialTheme.colorScheme.onSurfaceVariant,
+                    filled = active && tab == Tab.FAVORITES,
+                    iconSize = 27.dp,
+                )
                 Text(
-                    tab.title, style = MaterialTheme.typography.labelMedium, color = Ink,
+                    tab.title, style = MaterialTheme.typography.labelMedium,
+                    color = if (active) Ink else MaterialTheme.colorScheme.onSurfaceVariant,
                     fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
                     textAlign = TextAlign.Center,
                 )
@@ -142,21 +164,43 @@ internal fun EventlyNavigation(current: Tab, select: (Tab) -> Unit) {
 }
 
 @Composable
-internal fun PageTitle(title: String) {
-    Box(Modifier.fillMaxWidth().background(Plum, RoundedCornerShape(22.dp)).padding(horizontal = 18.dp, vertical = 13.dp)) {
-        Text(title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = Color.White)
+internal fun PageTitle(title: String, action: (@Composable () -> Unit)? = null) {
+    Row(
+        Modifier.fillMaxWidth().background(Plum, RoundedCornerShape(22.dp))
+            .padding(start = 18.dp, end = if (action == null) 18.dp else 8.dp, top = 7.dp, bottom = 7.dp)
+            .heightIn(min = 44.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(title, Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = Color.White)
+        action?.invoke()
+    }
+}
+
+@Composable
+internal fun RefreshButton(description: String, busy: Boolean, refresh: () -> Unit, color: Color = Plum) {
+    IconButton(onClick = refresh, enabled = !busy) {
+        EventlyIcon(Glyph.REFRESH, if (busy) color.copy(alpha = 0.45f) else color, description = description)
     }
 }
 
 @Composable
 internal fun FavoriteButton(event: Event, screen: EventlyState, toggle: (Event) -> Unit) {
     val saved = screen.favorites.data?.any { it.id == event.id } == true
+    val changing = event.id in screen.favoriteChanges
     IconButton(
         onClick = { toggle(event) },
-        enabled = event.id !in screen.favoriteChanges && !screen.signingIn && (!screen.signedIn || !screen.favorites.busy),
+        enabled = !changing && !screen.signingIn && (!screen.signedIn || !screen.favorites.busy),
     ) {
-        if (event.id in screen.favoriteChanges) SmallProgress()
-        else EventlyIcon(Glyph.BOOKMARK, filled = saved, description = if (saved) "Убрать из избранного" else "В избранное")
+        EventlyIcon(
+            Glyph.BOOKMARK,
+            color = if (changing) Color(0xFF827D85) else Ink,
+            filled = saved,
+            description = when {
+                changing -> "Обновляем избранное"
+                saved -> "Убрать из избранного"
+                else -> "В избранное"
+            },
+        )
     }
 }
 
