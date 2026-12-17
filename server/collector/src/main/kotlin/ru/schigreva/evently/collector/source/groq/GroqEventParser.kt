@@ -7,6 +7,7 @@ import ru.schigreva.evently.collector.domain.SourcePost
 import ru.schigreva.evently.collector.exception.EventParserUnavailableException
 import ru.schigreva.evently.collector.exception.EventParsingException
 import ru.schigreva.evently.collector.service.EventParser
+import ru.schigreva.evently.collector.source.groq.models.ParsedEvent
 import ru.schigreva.evently.collector.source.groq.models.ParsedEventsResponse
 import ru.schigreva.evently.events.domain.EventDraft
 import tools.jackson.core.JacksonException
@@ -34,6 +35,18 @@ class GroqEventParser(
             .newBuilder()
             .connectTimeout(Duration.ofMillis(timeoutMs))
             .build()
+    private val quoteWhitespace = Regex("""[\s\p{Z}]+""")
+    private val freeAdmission =
+        Regex(
+            """(?<!\p{L})бесплатно(?!\p{L})|""" +
+                """(?<!\p{L})(?:вход|входа|посещение|участие|доступ)(?!\p{L})[^.!?;]{0,80}(?:бесплатн|свободн)\p{L}*|""" +
+                """(?<!\p{L})свободный\s+вход(?!\p{L})|""" +
+                """(?<!\p{L})бесплатн(?:ый|ая|ое|ые)\s+(?:вход|билет\p{L}*|выставк\p{L}*|концерт\p{L}*|""" +
+                """фестивал\p{L}*|экскурси\p{L}*|участие|посещение|мастер-класс\p{L}*)(?!\p{L})|""" +
+                """(?<![\p{N}.,])0(?:[.,]0{1,2})?\s*(?:₽|руб(?:\.|л[ья]|лей)?)(?!\p{L})""",
+        )
+    private val negatedFree = Regex("""(?<!\p{L})не\s+(?:бесплатн|свободн)\p{L}*""")
+    private val freePriceDescription = Regex("бесплатн")
     private val prompt = javaClass.getResource("/groq/event-parser-prompt.txt")!!.readText()
     private val schema = objectMapper.readTree(javaClass.getResource("/groq/event-parser-schema.json")!!.readText())
 
@@ -68,8 +81,10 @@ class GroqEventParser(
 
             val content = choice.path("message").path("content").asText()
             val result = objectMapper.readValue(content, ParsedEventsResponse::class.java)
+            val sourceText = normalizeQuote(post.text)
             val events = mutableListOf<EventDraft>()
-            for (event in result.events) {
+            for (parsed in result.events) {
+                val event = parsed.withVerifiedPrice(sourceText)
                 events.add(
                     EventDraft(
                         title = event.title,
@@ -93,6 +108,27 @@ class GroqEventParser(
             throw EventParsingException("Groq вернул некорректные поля события")
         }
     }
+
+    private fun ParsedEvent.withVerifiedPrice(sourceText: String): ParsedEvent {
+        if (minPrice?.signum() == 0) {
+            val quote = freeAdmissionQuote?.let(::normalizeQuote)
+            val confirmed =
+                !quote.isNullOrEmpty() &&
+                    quote in sourceText &&
+                    freeAdmission.containsMatchIn(quote) &&
+                    !negatedFree.containsMatchIn(quote)
+            if (!confirmed) return copy(minPrice = null, priceDescription = null)
+        }
+        if (minPrice == null) {
+            val label = priceDescription?.lowercase() ?: return this
+            if (freePriceDescription.containsMatchIn(label) || freeAdmission.containsMatchIn(label)) {
+                return copy(priceDescription = null)
+            }
+        }
+        return this
+    }
+
+    private fun normalizeQuote(value: String): String = value.trim().replace(quoteWhitespace, " ").lowercase()
 
     private fun sendRequest(request: HttpRequest): HttpResponse<String> {
         try {

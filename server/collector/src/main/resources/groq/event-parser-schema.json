@@ -54,6 +54,12 @@
               "null"
             ]
           },
+          "freeAdmissionQuote": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "category": {
             "type": "string",
             "enum": [
@@ -81,6 +87,7 @@
           "location",
           "minPrice",
           "priceDescription",
+          "freeAdmissionQuote",
           "category"
         ],
         "additionalProperties": false

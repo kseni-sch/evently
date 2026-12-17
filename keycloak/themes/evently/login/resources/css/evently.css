@@ -1,0 +1,177 @@
+:root {
+    --evently-plum: #30223d;
+    --evently-lilac: #f2eff7;
+    --evently-panel: #e9e2f0;
+    --evently-pistachio: #cbe69e;
+    --evently-ink: #22172d;
+    --pf-v5-global--FontFamily--sans-serif: system-ui, -apple-system, sans-serif;
+    --pf-v5-global--Color--100: var(--evently-ink);
+    --pf-v5-global--link--Color: var(--evently-plum);
+    --pf-v5-global--link--Color--hover: #513a64;
+}
+
+.login-pf body {
+    min-height: 100dvh;
+    background: var(--evently-lilac);
+    overflow-wrap: anywhere;
+}
+
+.pf-v5-c-login {
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    min-height: 100dvh;
+    padding: clamp(16px, 5vw, 56px) 16px;
+}
+
+.pf-v5-c-login__container {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+    width: min(100%, 28rem);
+    min-width: 0;
+    padding: 0;
+    margin: 0;
+}
+
+#kc-header {
+    margin: 0;
+    padding: 14px 22px;
+    min-height: 0;
+    border-radius: 20px;
+    background: var(--evently-plum);
+}
+
+#kc-header-wrapper {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    height: auto;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+    letter-spacing: -0.035em;
+    text-align: start;
+    text-transform: none;
+    font: 800 28px/1.1 system-ui, -apple-system, sans-serif;
+}
+
+#kc-header-wrapper::after {
+    width: 10px;
+    height: 10px;
+    border-radius: 4px;
+    background: var(--evently-pistachio);
+    content: "";
+}
+
+.pf-v5-c-login__main {
+    min-width: 0;
+    overflow: hidden;
+    border: 1px solid #e3dce9;
+    border-radius: 20px;
+    background: #fff;
+    box-shadow: 0 8px 24px rgb(48 34 61 / 7%);
+    --pf-v5-c-login__main-header--PaddingRight: 22px;
+    --pf-v5-c-login__main-header--PaddingLeft: 22px;
+    --pf-v5-c-login__main-body--PaddingRight: 22px;
+    --pf-v5-c-login__main-body--PaddingLeft: 22px;
+    --pf-v5-c-login__main-footer-band--PaddingRight: 22px;
+    --pf-v5-c-login__main-footer-band--PaddingLeft: 22px;
+}
+
+.pf-v5-c-login__main-header {
+    padding: 20px 22px 4px;
+    border-top: 0;
+}
+
+#kc-page-title {
+    color: var(--evently-ink);
+    font-size: clamp(23px, 6vw, 29px);
+    font-weight: 750;
+    line-height: 1.18;
+    letter-spacing: -0.035em;
+}
+
+.pf-v5-c-login__main-body {
+    padding: 14px 22px 20px;
+}
+
+.pf-v5-c-form__label-text {
+    font-weight: 650;
+}
+
+.pf-v5-c-form-control {
+    min-height: 46px;
+    border: 1px solid #d6cadf;
+    border-radius: 10px;
+    --pf-v5-c-form-control--BackgroundColor: #f9f7fc;
+    --pf-v5-c-form-control--before--BorderColor: transparent;
+    --pf-v5-c-form-control--after--BorderBottomColor: transparent;
+    --pf-v5-c-form-control--focus--after--BorderBottomColor: transparent;
+}
+
+.pf-v5-c-form-control input {
+    font-size: 16px;
+    appearance: none;
+}
+
+.pf-v5-c-form-control input:focus {
+    outline: none;
+    box-shadow: none;
+}
+
+.pf-v5-c-form-control::before,
+.pf-v5-c-form-control::after {
+    border: 0;
+}
+
+.pf-v5-c-form-control:focus-within {
+    border-color: #6b4987;
+    outline: 1px solid #6b4987;
+}
+
+.pf-v5-c-form-control.pf-m-error {
+    border-color: #b13850;
+}
+
+.pf-v5-c-input-group .pf-v5-c-form-control {
+    border-radius: 10px 0 0 10px;
+}
+
+.pf-v5-c-input-group .pf-v5-c-button.pf-m-control {
+    border-radius: 0 10px 10px 0;
+}
+
+.pf-v5-c-login__main .pf-v5-c-button.pf-m-primary {
+    min-height: 45px;
+    border-radius: 11px;
+    font-weight: 700;
+    --pf-v5-c-button--m-primary--BackgroundColor: var(--evently-plum);
+    --pf-v5-c-button--m-primary--hover--BackgroundColor: #513a64;
+    --pf-v5-c-button--m-primary--focus--BackgroundColor: #513a64;
+    --pf-v5-c-button--m-primary--active--BackgroundColor: #513a64;
+}
+
+#kc-info,
+#kc-register-form .pf-v5-c-login__main-footer-band {
+    display: block;
+    margin-block: 16px 0;
+    padding: 12px 10px;
+    border: 0;
+    border-radius: 12px;
+    background: var(--evently-lilac);
+    line-height: 1.4;
+    text-align: center;
+}
+
+#kc-info a,
+#kc-register-form .pf-v5-c-login__main-footer-band a {
+    font-weight: 650;
+    text-decoration: underline;
+    text-underline-offset: 0.18em;
+}
+
+#keycloak-bg :is(a, button, input:not(.pf-v5-c-form-control input)):focus-visible {
+    outline: 2px solid #6b4987;
+    outline-offset: 2px;
+}

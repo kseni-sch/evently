@@ -34,7 +34,7 @@ class GroqEventParserTest {
     private val post =
         SourcePost(
             "channel/10",
-            "Анонс события",
+            "Анонс события. Вход свободный.",
             "https://t.me/channel/10",
             OffsetDateTime.parse("2026-10-21T11:10:00Z"),
         )
@@ -77,6 +77,8 @@ class GroqEventParserTest {
         val second = event().toMutableMap()
         second["title"] = "Выставка"
         second["minPrice"] = null
+        second["priceDescription"] = null
+        second["freeAdmissionQuote"] = null
         second["location"] = null
         setResponse(listOf(first, second))
 
@@ -91,6 +93,23 @@ class GroqEventParserTest {
         assertNull(events[1].location)
         assertEquals(post.sourceUrl, events[0].sourceUrl)
         assertEquals(post.sourceUrl, events[1].sourceUrl)
+    }
+
+    @Test
+    fun keepsPriceUnknownWhenFreeAdmissionIsNotConfirmedByThePost() {
+        val source = post.copy(text = "Фестиваль света в Кронштадте.\nПодписаться | Бесплатные события Петербурга")
+        val fromChannelName = event() + ("freeAdmissionQuote" to "Бесплатные события Петербурга")
+        val inventedQuote = event() + ("freeAdmissionQuote" to "Вход свободный")
+        val missingPrice = event() + mapOf("minPrice" to null, "freeAdmissionQuote" to null)
+        setResponse(listOf(fromChannelName, inventedQuote, missingPrice))
+
+        val events = parser.parse(source)
+
+        assertEquals(3, events.size)
+        events.forEach {
+            assertNull(it.minPrice)
+            assertNull(it.priceDescription)
+        }
     }
 
     @Test
@@ -265,6 +284,7 @@ class GroqEventParserTest {
             "location" to "Площадка, улица, 1",
             "minPrice" to 0,
             "priceDescription" to "Бесплатно",
+            "freeAdmissionQuote" to "Вход свободный",
             "category" to "FESTIVAL_FAIR",
         )
 }

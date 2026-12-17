@@ -1,6 +1,11 @@
 {
   "realm": "evently",
+  "displayName": "Evently",
   "enabled": true,
+  "loginTheme": "evently",
+  "internationalizationEnabled": true,
+  "supportedLocales": ["ru"],
+  "defaultLocale": "ru",
   "sslRequired": "none",
   "registrationAllowed": true,
   "registrationEmailAsUsername": true,
@@ -17,7 +22,8 @@
       "directAccessGrantsEnabled": false,
       "implicitFlowEnabled": false,
       "redirectUris": [
-        "http://localhost:8080/*"
+        "http://localhost:8080/*",
+        "ru.schigreva.evently:/oauth2redirect"
       ],
       "webOrigins": [
         "http://localhost:8080"

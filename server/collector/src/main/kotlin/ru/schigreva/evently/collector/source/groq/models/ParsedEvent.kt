@@ -16,4 +16,5 @@ data class ParsedEvent(
     val minPrice: BigDecimal?,
     val priceDescription: String?,
     val category: EventCategory,
+    val freeAdmissionQuote: String? = null,
 )

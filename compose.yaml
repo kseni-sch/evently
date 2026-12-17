@@ -42,12 +42,13 @@ services:
     environment:
       KC_BOOTSTRAP_ADMIN_USERNAME: admin
       KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD}
-      KC_HOSTNAME: http://localhost:8081
+      KC_HOSTNAME: ${EVENTLY_KEYCLOAK_URL:-http://localhost:8081}
     ports:
       - "8081:8080"
     volumes:
       - keycloak_data:/opt/keycloak/data
-      - ./keycloak:/opt/keycloak/data/import:ro
+      - ./keycloak/evently-realm.json:/opt/keycloak/data/import/evently-realm.json:ro
+      - ./keycloak/themes/evently:/opt/keycloak/themes/evently:ro
 
   events:
     build:
@@ -94,7 +95,7 @@ services:
       DB_PASSWORD: ${POSTGRES_PASSWORD}
       CATALOG_TARGET: dns:///events:9090
       GROQ_API_KEY: ${GROQ_API_KEY:-}
-      KEYCLOAK_ISSUER_URI: http://localhost:8081/realms/evently
+      KEYCLOAK_ISSUER_URI: ${EVENTLY_KEYCLOAK_URL:-http://localhost:8081}/realms/evently
       KEYCLOAK_JWK_SET_URI: http://keycloak:8080/realms/evently/protocol/openid-connect/certs
     ports:
       - "8080:8080"
