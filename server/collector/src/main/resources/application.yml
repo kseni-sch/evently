@@ -1,0 +1,47 @@
+spring:
+  main:
+    keep-alive: true
+  application:
+    name: evently-collector
+  lifecycle:
+    timeout-per-shutdown-phase: 30s
+  task:
+    scheduling:
+      shutdown:
+        await-termination: false
+  datasource:
+    url: ${DB_URL}
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
+  liquibase:
+    change-log: classpath:db/collector/db.changelog-master.yaml
+    default-schema: public
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.ByteArraySerializer
+      acks: all
+      properties:
+        delivery.timeout.ms: 15000
+        request.timeout.ms: 5000
+        max.block.ms: 5000
+
+collector:
+  parallelism: ${COLLECTION_PARALLELISM:2}
+  scheduling:
+    enabled: ${COLLECTION_ENABLED:true}
+    interval-ms: 900000
+    initial-delay-ms: 5000
+    post-limit: 100
+    batch-size: 100
+  telegram:
+    url: https://t.me/s/afishapeterburga
+    timeout-ms: 10000
+
+groq:
+  url: https://api.groq.com/openai/v1/chat/completions
+  api-key: ${GROQ_API_KEY:}
+  model: openai/gpt-oss-120b
+  timeout-ms: 30000
+  retry-delay-ms: 60000

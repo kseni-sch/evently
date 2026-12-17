@@ -1,0 +1,73 @@
+syntax = "proto3";
+
+package evently.catalog.v1;
+
+option java_multiple_files = true;
+option java_package = "ru.schigreva.evently.contracts.catalog";
+
+service Catalog {
+  rpc GetEvent(GetEventRequest) returns (EventRecord);
+  rpc FindEvents(FindEventsRequest) returns (EventRecords);
+  rpc ListEvents(ListEventsRequest) returns (EventPageRecord);
+  rpc ListCategories(ListCategoriesRequest) returns (CategoryRecords);
+}
+
+message GetEventRequest {
+  string id = 1;
+}
+
+message FindEventsRequest {
+  repeated string ids = 1;
+}
+
+message ListEventsRequest {
+  optional string date_from = 1;
+  optional string date_to = 2;
+  optional string max_price = 3;
+  optional string category = 4;
+  int32 page = 5;
+  int32 size = 6;
+}
+
+message ListCategoriesRequest {}
+
+message CategoryRecords {
+  repeated string categories = 1;
+}
+
+message EventRecords {
+  repeated EventRecord items = 1;
+}
+
+message EventPageRecord {
+  repeated EventRecord items = 1;
+  int64 total = 2;
+  int32 page = 3;
+  int32 size = 4;
+}
+
+message EventRecord {
+  string id = 1;
+  EventDetails details = 2;
+  repeated string source_urls = 3;
+}
+
+message EventDetails {
+  string title = 1;
+  string description = 2;
+  optional string start_date = 3;
+  optional string end_date = 4;
+  optional string start_time = 5;
+  optional string end_time = 6;
+  optional string location = 7;
+  optional string min_price = 8;
+  optional string price_description = 9;
+  string category = 10;
+  string source_url = 11;
+}
+
+message CollectedPost {
+  string id = 1;
+  string source_url = 2;
+  repeated EventDetails events = 3;
+}

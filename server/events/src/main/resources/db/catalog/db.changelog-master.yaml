@@ -1,0 +1,7 @@
+databaseChangeLog:
+  - include:
+      file: db/catalog/001_create_schema.sql
+  - include:
+      file: db/catalog/002_create_events.sql
+  - include:
+      file: db/catalog/006_create_imported_messages.sql

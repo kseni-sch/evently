@@ -1,0 +1,5 @@
+databaseChangeLog:
+  - include:
+      file: db/collector/001_create_schema.sql
+  - include:
+      file: db/collector/003_create_processed_posts.sql
